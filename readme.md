@@ -1,4 +1,4 @@
-# MediWay Hospital Management System
+# MediNexus Hospital Management System
 
 A comprehensive full-stack hospital management system built with Spring Boot and React, featuring appointment scheduling, patient records, payment processing, and administrative reporting with comprehensive unit testing coverage.
 
@@ -19,7 +19,7 @@ A comprehensive full-stack hospital management system built with Spring Boot and
 
 ## 🎯 Project Overview
 
-MediWay is a modern healthcare management platform that digitizes hospital operations, providing seamless integration between patients, doctors, and administrators. The system ensures secure, efficient healthcare service delivery with real-time appointment management, comprehensive medical records, and integrated payment processing.
+MediNexus is a modern healthcare management platform that digitizes hospital operations, providing seamless integration between patients, doctors, and administrators. The system ensures secure, efficient healthcare service delivery with real-time appointment management, comprehensive medical records, and integrated payment processing.
 
 **Key Capabilities:**
 - **Appointment Management**: Intelligent scheduling with concurrency control
@@ -515,7 +515,7 @@ High-level modules should not depend on low-level modules.
 **Course**: Web Engineering (WE20)  
 **Year**: Year 3, Semester 1  
 **Institution**: University of Colombo School of Computing  
-**Repository**: https://github.com/Y3S1-WE20/MediWay
+**Repository**: https://github.com/suhas280405/medinexus
 
 ### Team Members & Responsibilities
 
