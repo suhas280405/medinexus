@@ -1,23 +1,33 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Users, 
   FileText, 
   Calendar, 
   Activity, 
-  Plus,
-  Edit,
-  Trash2,
-  Search,
-  Filter,
-  Save,
-  X,
-  TrendingUp,
-  Clock,
-  CheckCircle,
-  AlertCircle,
-  Download,
-  User
+  Plus, 
+  Edit, 
+  Trash2, 
+  Search, 
+  Filter, 
+  Save, 
+  X, 
+  TrendingUp, 
+  Clock, 
+  CheckCircle, 
+  AlertCircle, 
+  Download, 
+  User, 
+  Eye, 
+  Check, 
+  XCircle, 
+  Stethoscope, 
+  Phone, 
+  ShieldAlert, 
+  Pill, 
+  Heart, 
+  Printer, 
+  ArrowRight
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -34,12 +44,33 @@ const DoctorDashboard = () => {
   const [appointments, setAppointments] = useState([]);
   const [doctorProfile, setDoctorProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  // Tab & View States
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'appointments' | 'patients' | 'records'
+  const [appointmentFilter, setAppointmentFilter] = useState('ALL'); // 'ALL' | 'TODAY' | 'UPCOMING' | 'COMPLETED' | 'CANCELLED'
+
+  // Modals
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [selectedRecordForDetail, setSelectedRecordForDetail] = useState(null);
+  const [selectedPatientForDetail, setSelectedPatientForDetail] = useState(null);
   const [selectedRecord, setSelectedRecord] = useState(null);
+
+  // Search & Filters
   const [searchTerm, setSearchTerm] = useState('');
   const [filterPatient, setFilterPatient] = useState('');
-  
+  const [patientSearchQuery, setPatientSearchQuery] = useState('');
+  const [appointmentSearchQuery, setAppointmentSearchQuery] = useState('');
+
+  // Status updates & Toast feedback
+  const [statusUpdatingId, setStatusUpdatingId] = useState(null);
+  const [toastMessage, setToastMessage] = useState(null);
+
+  const showToast = (message, type = 'success') => {
+    setToastMessage({ message, type });
+    setTimeout(() => setToastMessage(null), 3500);
+  };
+
   // Form state for creating/editing medical records
   const [formData, setFormData] = useState({
     patientId: '',
@@ -52,157 +83,169 @@ const DoctorDashboard = () => {
 
   const fetchDashboardData = useCallback(async () => {
     setLoading(true);
+    const doctorId = user?.id || 1;
     try {
-      // Fetch doctor profile
+      // 1. Fetch doctor profile
       try {
-        const doctorResponse = await api.get(`/doctors/${user.id}`);
+        const doctorResponse = await api.get(`/doctors/${doctorId}`);
         setDoctorProfile(doctorResponse.data);
       } catch (err) {
         console.error('Error fetching doctor profile:', err);
       }
 
-      // Fetch appointments for the doctor
-      const appointmentsResponse = await fetch(`http://localhost:8080/doctors/${user.id}/appointments`, { headers: { 'X-User-Id': user.id } });
-      let appointmentsData = await appointmentsResponse.json();
-      if (!Array.isArray(appointmentsData)) {
-        console.error('Appointments API error:', appointmentsData);
-        appointmentsData = [];
+      // 2. Fetch appointments for this doctor
+      let appointmentsData = [];
+      try {
+        const appointmentsResponse = await api.get(`/doctors/${doctorId}/appointments`, {
+          headers: { 'X-User-Id': doctorId }
+        });
+        if (Array.isArray(appointmentsResponse.data)) {
+          appointmentsData = appointmentsResponse.data;
+        }
+      } catch (err) {
+        console.error('Error fetching appointments:', err);
       }
       setAppointments(appointmentsData);
 
-      // Fetch medical records for this doctor using api instance
-      let recordsData = [];
+      // 3. Fetch all patients
+      let patientsData = [];
       try {
-        const recordsResponse = await api.get(`/api/medical-records/doctor/${user.id}`);
-        if (Array.isArray(recordsResponse.data)) {
-          recordsData = recordsResponse.data;
-        } else {
-          console.error('Medical Records API error:', recordsResponse.data);
+        const patientsResponse = await api.get('/patients');
+        if (Array.isArray(patientsResponse.data)) {
+          patientsData = patientsResponse.data;
         }
       } catch (err) {
-        console.error('Medical Records API error:', err);
+        console.error('Error fetching patients:', err);
+      }
+      setMyPatients(patientsData);
+
+      // 4. Fetch medical records for this doctor
+      let recordsData = [];
+      try {
+        const recordsResponse = await api.get(`/medical-records/doctor/${doctorId}`);
+        if (Array.isArray(recordsResponse.data)) {
+          recordsData = recordsResponse.data;
+        }
+      } catch (err) {
+        console.warn('Fallback to all medical records:', err);
+        try {
+          const fallbackResp = await api.get('/medical-records');
+          if (Array.isArray(fallbackResp.data)) {
+            recordsData = fallbackResp.data.filter(r => r.doctorId === doctorId || !r.doctorId);
+          }
+        } catch (e) {
+          console.error('Error fetching medical records:', e);
+        }
       }
       setMedicalRecords(recordsData);
 
-      // Fetch real patient details for all unique patient IDs in appointments
-      const patientIds = Array.from(new Set((appointmentsData || []).map(apt => apt.patientId)));
-      let patientsMap = {};
-      if (patientIds.length > 0) {
-        try {
-          // Try batch endpoint first
-          const resp = await api.get(`/api/patients/batch?ids=${patientIds.join(',')}`);
-          if (Array.isArray(resp.data) && resp.data.length === patientIds.length) {
-            resp.data.forEach(p => { patientsMap[p.id] = p; });
-          } else {
-            // fallback: fetch each patient by ID
-            await Promise.all(patientIds.map(async id => {
-              try {
-                const res = await api.get(`/api/patients/${id}`);
-                if (res.data && res.data.id) {
-                  patientsMap[id] = res.data;
-                } else {
-                  patientsMap[id] = { id, name: `Patient ${id}` };
-                }
-              } catch {
-                patientsMap[id] = { id, name: `Patient ${id}` };
-              }
-            }));
-          }
-        } catch (err) {
-          // fallback: fetch each patient by ID
-          await Promise.all(patientIds.map(async id => {
-            try {
-              const res = await api.get(`/api/patients/${id}`);
-              if (res.data && res.data.id) {
-                patientsMap[id] = res.data;
-              } else {
-                patientsMap[id] = { id, name: `Patient ${id}` };
-              }
-            } catch {
-              patientsMap[id] = { id, name: `Patient ${id}` };
-            }
-          }));
-        }
-      }
-      setMyPatients(Object.values(patientsMap));
-
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
-      setAppointments([]);
-      setMedicalRecords([]);
-      setMyPatients([]);
     } finally {
       setLoading(false);
     }
-  }, [user.id]);
+  }, [user?.id]);
 
   useEffect(() => {
     fetchDashboardData();
   }, [fetchDashboardData]);
 
-  const handleCreateRecord = async (e) => {
-    e.preventDefault();
+  // Helper getters
+  const getPatient = useCallback((patientId) => {
+    return myPatients.find(p => p.id === Number(patientId) || p.id === patientId);
+  }, [myPatients]);
+
+  const getPatientName = useCallback((patientId) => {
+    const patient = getPatient(patientId);
+    return patient ? patient.name : `Patient #${patientId}`;
+  }, [getPatient]);
+
+  const calculateAge = (dobString) => {
+    if (!dobString) return null;
+    const birthDate = new Date(dobString);
+    const difference = Date.now() - birthDate.getTime();
+    const ageDate = new Date(difference);
+    return Math.abs(ageDate.getUTCFullYear() - 1970);
+  };
+
+  // Appointment Status Updater
+  const handleUpdateAppointmentStatus = async (appointmentId, newStatus) => {
+    setStatusUpdatingId(appointmentId);
     try {
-      // Prepare payload: remove doctorId, and remove appointmentId if empty
-      const payload = { ...formData };
-      delete payload.doctorId; // never send doctorId from frontend
-      if (!payload.appointmentId) delete payload.appointmentId;
-      if (!payload.patientId) {
-        alert('Please select a patient.');
-        return;
-      }
-      const response = await api.post('/medical-records', payload);
-      // Handle both response types: {success, message, record} or direct record object
-      if (response.data && (response.data.success || response.data.record)) {
-        alert(response.data.message || 'Medical record created successfully!');
-        setShowCreateModal(false);
-        resetForm();
-        fetchDashboardData();
-      } else if (response.data && response.data.id) {
-        alert('Medical record created successfully!');
-        setShowCreateModal(false);
-        resetForm();
-        fetchDashboardData();
-      } else {
-        alert(response.data && response.data.message ? response.data.message : 'Unknown error creating medical record');
-      }
+      await api.put(`/appointments/${appointmentId}/status`, { status: newStatus });
+      setAppointments(prev => prev.map(apt => 
+        apt.id === appointmentId ? { ...apt, status: newStatus } : apt
+      ));
+      showToast(`Appointment marked as ${newStatus}!`);
     } catch (error) {
-      console.error('Error creating medical record:', error);
-      alert('Error creating medical record');
+      console.error('Error updating status:', error);
+      showToast('Failed to update appointment status.', 'error');
+    } finally {
+      setStatusUpdatingId(null);
     }
   };
 
+  // Create Medical Record
+  const handleCreateRecord = async (e) => {
+    e.preventDefault();
+    if (!formData.patientId) {
+      alert('Please select a patient.');
+      return;
+    }
+    try {
+      const payload = {
+        patientId: Number(formData.patientId),
+        doctorId: user?.id || 1,
+        appointmentId: formData.appointmentId ? Number(formData.appointmentId) : null,
+        diagnosis: formData.diagnosis,
+        treatment: formData.treatment,
+        prescription: formData.prescription,
+        notes: formData.notes,
+        recordDate: new Date().toISOString()
+      };
+
+      const response = await api.post('/medical-records', payload);
+      showToast('Clinical medical record created successfully!');
+      setShowCreateModal(false);
+      resetForm();
+      fetchDashboardData();
+    } catch (error) {
+      console.error('Error creating medical record:', error);
+      showToast('Error creating medical record.', 'error');
+    }
+  };
+
+  // Edit Medical Record
   const handleEditRecord = async (e) => {
     e.preventDefault();
     try {
-      const response = await api.put(`/medical-records/${selectedRecord.id}`, formData);
-      if (response.data.success) {
-        alert('Medical record updated successfully!');
-        setShowEditModal(false);
-        resetForm();
-        fetchDashboardData();
-      } else {
-        alert(response.data.message);
-      }
+      const payload = {
+        diagnosis: formData.diagnosis,
+        treatment: formData.treatment,
+        prescription: formData.prescription,
+        notes: formData.notes
+      };
+      await api.put(`/medical-records/${selectedRecord.id}`, payload);
+      showToast('Medical record updated successfully!');
+      setShowEditModal(false);
+      resetForm();
+      fetchDashboardData();
     } catch (error) {
       console.error('Error updating medical record:', error);
-      alert('Error updating medical record');
+      showToast('Error updating medical record.', 'error');
     }
   };
 
+  // Delete Medical Record
   const handleDeleteRecord = async (recordId) => {
-    if (window.confirm('Are you sure you want to delete this medical record?')) {
+    if (window.confirm('Are you sure you want to delete this clinical record?')) {
       try {
-        const response = await api.delete(`/medical-records/${recordId}`);
-        if (response.data.success) {
-          alert('Medical record deleted successfully!');
-          fetchDashboardData();
-        } else {
-          alert(response.data.message);
-        }
+        await api.delete(`/medical-records/${recordId}`);
+        showToast('Medical record removed successfully!');
+        setMedicalRecords(prev => prev.filter(r => r.id !== recordId));
       } catch (error) {
         console.error('Error deleting medical record:', error);
-        alert('Error deleting medical record');
+        showToast('Error deleting record.', 'error');
       }
     }
   };
@@ -232,709 +275,1160 @@ const DoctorDashboard = () => {
     setSelectedRecord(null);
   };
 
-  const getPatientName = (patientId) => {
-    const patient = myPatients.find(p => p.id === patientId);
-    return patient ? patient.name : `Patient ${patientId}`;
-  };
-  const getPatientPhoto = (patientId) => {
-    const patient = myPatients.find(p => p.id === patientId);
-    return patient && patient.profilePicture ? patient.profilePicture : null;
+  // Start Consultation from an appointment
+  const handleStartConsultation = (appointment) => {
+    setFormData({
+      patientId: appointment.patientId,
+      appointmentId: appointment.id,
+      diagnosis: '',
+      treatment: '',
+      prescription: '',
+      notes: `Consultation regarding: ${appointment.notes || 'Routine checkup'}`
+    });
+    setShowCreateModal(true);
   };
 
-  const filteredRecords = medicalRecords.filter(record => {
-    const matchesSearch = searchTerm === '' || 
-      record.diagnosis?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      record.treatment?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      record.prescription?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      getPatientName(record.patientId).toLowerCase().includes(searchTerm.toLowerCase());
-    
-    const matchesFilter = filterPatient === '' || record.patientId.toString() === filterPatient;
-    
-    return matchesSearch && matchesFilter;
-  });
+  // Filtering Appointments
+  const filteredAppointments = useMemo(() => {
+    return appointments.filter(apt => {
+      // Status filter
+      if (appointmentFilter === 'COMPLETED' && apt.status !== 'COMPLETED') return false;
+      if (appointmentFilter === 'CANCELLED' && apt.status !== 'CANCELLED') return false;
+      if (appointmentFilter === 'TODAY') {
+        const aptDate = apt.appointmentDate ? new Date(apt.appointmentDate).toDateString() : '';
+        const today = new Date().toDateString();
+        if (aptDate !== today) return false;
+      }
+      if (appointmentFilter === 'UPCOMING') {
+        const aptTime = apt.appointmentDate ? new Date(apt.appointmentDate).getTime() : 0;
+        if (aptTime < Date.now() || apt.status === 'COMPLETED' || apt.status === 'CANCELLED') return false;
+      }
+
+      // Search Query
+      if (appointmentSearchQuery.trim()) {
+        const query = appointmentSearchQuery.toLowerCase();
+        const pName = getPatientName(apt.patientId).toLowerCase();
+        const notes = (apt.notes || '').toLowerCase();
+        return pName.includes(query) || notes.includes(query);
+      }
+      return true;
+    });
+  }, [appointments, appointmentFilter, appointmentSearchQuery, getPatientName]);
+
+  // Filtering Medical Records
+  const filteredRecords = useMemo(() => {
+    return medicalRecords.filter(record => {
+      const matchesSearch = searchTerm === '' || 
+        record.diagnosis?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        record.treatment?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        record.prescription?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        getPatientName(record.patientId).toLowerCase().includes(searchTerm.toLowerCase());
+      
+      const matchesFilter = filterPatient === '' || String(record.patientId) === filterPatient;
+      return matchesSearch && matchesFilter;
+    });
+  }, [medicalRecords, searchTerm, filterPatient, getPatientName]);
+
+  // Filtering Patients
+  const filteredPatients = useMemo(() => {
+    if (!patientSearchQuery.trim()) return myPatients;
+    const query = patientSearchQuery.toLowerCase();
+    return myPatients.filter(p => 
+      p.name?.toLowerCase().includes(query) ||
+      p.email?.toLowerCase().includes(query) ||
+      p.phone?.includes(query) ||
+      p.bloodType?.toLowerCase().includes(query)
+    );
+  }, [myPatients, patientSearchQuery]);
+
+  // Calculations for Stat Cards
+  const totalPatientsCount = myPatients.length;
+  const totalRecordsCount = medicalRecords.length;
+  const todayAppointmentsCount = useMemo(() => {
+    const today = new Date().toDateString();
+    return appointments.filter(apt => {
+      const aptDate = apt.appointmentDate ? new Date(apt.appointmentDate).toDateString() : '';
+      return aptDate === today;
+    }).length;
+  }, [appointments]);
+  const completedAppointmentsCount = useMemo(() => {
+    return appointments.filter(apt => apt.status === 'COMPLETED').length;
+  }, [appointments]);
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 flex items-center justify-center pt-16">
+      <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-teal-50 flex items-center justify-center pt-16">
         <motion.div
           className="text-center"
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.5 }}
         >
           <motion.div
             animate={{ rotate: 360 }}
             transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-            className="w-20 h-20 border-4 border-[#4CAF50] border-t-transparent rounded-full mx-auto mb-4"
+            className="w-16 h-16 border-4 border-emerald-500 border-t-transparent rounded-full mx-auto mb-4"
           />
-          <p className="text-gray-600 font-medium">Loading dashboard...</p>
+          <p className="text-gray-600 font-semibold">Synchronizing Clinic Data...</p>
         </motion.div>
       </div>
     );
   }
 
-  // Calculate statistics
-  const totalPatients = myPatients.length;
-  const totalRecords = medicalRecords.length;
-  const todayAppointments = appointments.filter(apt => {
-    const aptDate = new Date(apt.appointmentDate);
-    const today = new Date();
-    return aptDate.toDateString() === today.toDateString();
-  }).length;
-  const completedAppointments = appointments.filter(apt => apt.status === 'COMPLETED').length;
-
-  // Stats card data (all green theme)
-  const statsData = [
-    {
-      title: 'Total Patients',
-      value: totalPatients,
-      icon: Users,
-      gradient: 'from-green-500 to-green-600',
-      bgGradient: 'from-green-50 to-green-100',
-      change: '+12%',
-      changeType: 'increase'
-    },
-    {
-      title: 'Medical Records',
-      value: totalRecords,
-      icon: FileText,
-      gradient: 'from-green-400 to-green-600',
-      bgGradient: 'from-green-50 to-green-100',
-      change: '+8%',
-      changeType: 'increase'
-    },
-    {
-      title: "Today's Appointments",
-      value: todayAppointments,
-      icon: Calendar,
-      gradient: 'from-green-500 to-green-700',
-      bgGradient: 'from-green-50 to-green-100',
-      change: `${todayAppointments} scheduled`,
-      changeType: 'neutral'
-    },
-    {
-      title: 'Completed',
-      value: completedAppointments,
-      icon: CheckCircle,
-      gradient: 'from-green-400 to-green-700',
-      bgGradient: 'from-green-50 to-green-100',
-      change: `${appointments.length} total`,
-      changeType: 'neutral'
-    }
-  ];
-
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 pt-24 pb-12 px-4">
+    <div className="min-h-screen bg-gradient-to-br from-emerald-50/50 via-slate-50 to-teal-50/50 pt-24 pb-16 px-4 md:px-8">
+      {/* Toast Notification */}
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            initial={{ opacity: 0, y: -20, x: '-50%' }}
+            animate={{ opacity: 1, y: 0, x: '-50%' }}
+            exit={{ opacity: 0, y: -20, x: '-50%' }}
+            className={`fixed top-6 left-1/2 z-50 px-6 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-white font-medium ${
+              toastMessage.type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'
+            }`}
+          >
+            {toastMessage.type === 'error' ? <AlertCircle className="w-5 h-5" /> : <CheckCircle className="w-5 h-5" />}
+            <span>{toastMessage.message}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <div className="container mx-auto max-w-7xl">
         {/* Header Section */}
         <motion.div 
           initial={{ opacity: 0, y: -20 }} 
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
           className="mb-8"
         >
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
-              <h1 className="text-4xl md:text-5xl font-bold bg-gradient-to-r from-blue-600 to-green-600 bg-clip-text text-transparent mb-2">
-                Welcome Back, Dr. {user.name}
-              </h1>
-              <p className="text-gray-600 text-lg flex items-center gap-2">
-                <Activity className="w-5 h-5" />
-                Dashboard Overview
-              </p>
+              <div className="flex items-center gap-3">
+                <div className="p-3 bg-gradient-to-tr from-emerald-600 to-teal-500 rounded-2xl shadow-lg shadow-emerald-500/20 text-white">
+                  <Stethoscope className="w-8 h-8" />
+                </div>
+                <div>
+                  <h1 className="text-3xl md:text-4xl font-extrabold text-slate-800 tracking-tight">
+                    Dr. {doctorProfile?.name || user?.name || 'Sarah Johnson'}
+                  </h1>
+                  <p className="text-emerald-700 font-semibold text-sm flex items-center gap-2 mt-0.5">
+                    <span>{doctorProfile?.specialization || 'Cardiology Specialist'}</span>
+                    <span>•</span>
+                    <span className="text-slate-500 font-normal">Department of Clinical Medicine</span>
+                  </p>
+                </div>
+              </div>
             </div>
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.2 }}
-              className="mt-4 md:mt-0"
-            >
+
+            <div className="flex items-center gap-3">
               <Button
-                className="bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white shadow-lg hover:shadow-xl transition-all duration-300 flex items-center gap-2"
+                variant="outline"
+                className="bg-white hover:bg-slate-50 border-slate-200 text-slate-700 shadow-sm flex items-center gap-2"
                 onClick={() => {
-                  // Export medical records as CSV
                   if (!medicalRecords.length) {
-                    alert('No medical records to export.');
+                    alert('No clinical records to export.');
                     return;
                   }
-                  const csvHeaders = ['Patient Name','Diagnosis','Treatment','Prescription','Notes'];
+                  const csvHeaders = ['Patient Name','Diagnosis','Treatment','Prescription','Notes','Date'];
                   const csvRows = medicalRecords.map(r => [
                     JSON.stringify(getPatientName(r.patientId)),
                     JSON.stringify(r.diagnosis || ''),
                     JSON.stringify(r.treatment || ''),
                     JSON.stringify(r.prescription || ''),
-                    JSON.stringify(r.notes || '')
+                    JSON.stringify(r.notes || ''),
+                    JSON.stringify(r.recordDate || '')
                   ].join(','));
-                  const csvContent = [csvHeaders.join(','), ...csvRows].join('\r\n');
-                  const blob = new Blob([csvContent], { type: 'text/csv' });
+                  const blob = new Blob([[csvHeaders.join(','), ...csvRows].join('\r\n')], { type: 'text/csv' });
                   const url = URL.createObjectURL(blob);
                   const a = document.createElement('a');
                   a.href = url;
-                  a.download = 'medical_records_report.csv';
-                  document.body.appendChild(a);
+                  a.download = `MediWay_Clinical_Records_${new Date().toISOString().split('T')[0]}.csv`;
                   a.click();
-                  document.body.removeChild(a);
                   URL.revokeObjectURL(url);
                 }}
               >
-                <Download className="w-4 h-4" />
-                Export Report
+                <Download className="w-4 h-4 text-emerald-600" />
+                Export CSV Report
               </Button>
-            </motion.div>
+
+              <Button
+                className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-md shadow-emerald-600/20 flex items-center gap-2"
+                onClick={() => { resetForm(); setShowCreateModal(true); }}
+              >
+                <Plus className="w-4 h-4" />
+                New Medical Record
+              </Button>
+            </div>
           </div>
         </motion.div>
 
-        {/* Doctor Profile Section */}
-        {doctorProfile && (
+        {/* Clickable Interactive Stats Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+          {/* Stat 1: Total Patients */}
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-            className="mb-8"
+            whileHover={{ y: -4, scale: 1.01 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => setActiveTab('patients')}
+            className={`cursor-pointer rounded-2xl p-6 transition-all border shadow-sm ${
+              activeTab === 'patients' 
+                ? 'bg-gradient-to-br from-emerald-600 to-teal-600 text-white border-emerald-600 shadow-emerald-500/20' 
+                : 'bg-white hover:border-emerald-300 border-slate-200/80 text-slate-800'
+            }`}
           >
-            <Card className="shadow-xl border-0 bg-white/80 backdrop-blur-sm overflow-hidden">
-              <div className="bg-gradient-to-r from-green-500 to-blue-500 h-32"></div>
-              <div className="px-6 pb-6 relative">
-                <div className="flex flex-col md:flex-row items-center md:items-start gap-6 -mt-16">
-                  <div className="w-32 h-32 rounded-full border-4 border-white shadow-xl bg-gradient-to-r from-green-400 to-green-600 flex items-center justify-center text-white text-4xl font-bold">
-                    {doctorProfile.name?.charAt(0) || 'D'}
-                  </div>
-                  <div className="flex-1 text-center md:text-left mt-4 md:mt-8">
-                    <h2 className="text-3xl font-bold text-gray-800">{doctorProfile.name}</h2>
-                    <p className="text-xl text-green-600 font-semibold mt-1">{doctorProfile.specialization}</p>
-                    <div className="flex flex-wrap justify-center md:justify-start gap-4 mt-4 text-gray-600">
-                      <div className="flex items-center gap-2">
-                        <Users className="w-5 h-5 text-green-600" />
-                        <span>{medicalRecords.length} Total Records</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Calendar className="w-5 h-5 text-green-600" />
-                        <span>{appointments.length} Appointments</span>
-                      </div>
-                      {doctorProfile.email && (
-                        <div className="flex items-center gap-2">
-                          <span className="text-gray-500">📧</span>
-                          <span>{doctorProfile.email}</span>
-                        </div>
-                      )}
-                      {doctorProfile.phone && (
-                        <div className="flex items-center gap-2">
-                          <span className="text-gray-500">📱</span>
-                          <span>{doctorProfile.phone}</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 mt-4 md:mt-8">
-                    <Badge className={`${doctorProfile.available ? 'bg-green-500' : 'bg-gray-500'} text-white px-4 py-2 text-sm font-semibold`}>
-                      {doctorProfile.available ? '● Available' : '● Unavailable'}
-                    </Badge>
-                  </div>
-                </div>
+            <div className="flex items-center justify-between mb-3">
+              <span className={`text-xs font-bold uppercase tracking-wider ${activeTab === 'patients' ? 'text-emerald-100' : 'text-slate-500'}`}>
+                Active Patients
+              </span>
+              <div className={`p-2.5 rounded-xl ${activeTab === 'patients' ? 'bg-white/20' : 'bg-emerald-50 text-emerald-600'}`}>
+                <Users className="w-5 h-5" />
               </div>
-            </Card>
+            </div>
+            <div className="text-3xl font-extrabold tracking-tight mb-1">{totalPatientsCount}</div>
+            <div className={`text-xs flex items-center justify-between ${activeTab === 'patients' ? 'text-emerald-100' : 'text-slate-500'}`}>
+              <span>Registered in your clinic</span>
+              <span className="font-semibold underline flex items-center gap-0.5">Explore <ArrowRight className="w-3 h-3" /></span>
+            </div>
           </motion.div>
-        )}
 
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          {statsData.map((stat, index) => {
-            const Icon = stat.icon;
-            return (
-              <motion.div
-                key={stat.title}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.1, duration: 0.5 }}
-                whileHover={{ y: -5, transition: { duration: 0.2 } }}
-              >
-                <Card className={`relative overflow-hidden border-0 shadow-lg hover:shadow-2xl transition-all duration-300 bg-gradient-to-br ${stat.bgGradient}`}>
-                  {/* Decorative background pattern */}
-                  <div className="absolute top-0 right-0 w-32 h-32 opacity-10">
-                    <svg viewBox="0 0 100 100" className="w-full h-full">
-                      <circle cx="50" cy="50" r="40" fill="currentColor" />
-                    </svg>
-                  </div>
-                  <CardContent className="p-6 relative z-10">
-                    <div className="flex items-start justify-between mb-4">
-                      <div className={`p-3 rounded-xl bg-gradient-to-r ${stat.gradient} shadow-lg`}>
-                        <Icon className="w-6 h-6 text-white" />
-                      </div>
-                      <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ delay: 0.5 + index * 0.1 }}
-                      >
-                        {stat.changeType === 'increase' ? (
-                          <div className="flex items-center gap-1 text-green-600 text-sm font-medium">
-                            <TrendingUp className="w-4 h-4" />
-                            {stat.change}
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1 text-green-700 text-sm font-medium">
-                            <Clock className="w-4 h-4" />
-                            {stat.change}
-                          </div>
-                        )}
-                      </motion.div>
-                    </div>
-                    <h3 className="text-sm font-medium text-green-700 mb-1">{stat.title}</h3>
-                    <p className="text-3xl font-bold text-green-900">{stat.value}</p>
-                  </CardContent>
-                </Card>
-              </motion.div>
-            );
-          })}
+          {/* Stat 2: Medical Records */}
+          <motion.div
+            whileHover={{ y: -4, scale: 1.01 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => setActiveTab('records')}
+            className={`cursor-pointer rounded-2xl p-6 transition-all border shadow-sm ${
+              activeTab === 'records' 
+                ? 'bg-gradient-to-br from-emerald-600 to-teal-600 text-white border-emerald-600 shadow-emerald-500/20' 
+                : 'bg-white hover:border-emerald-300 border-slate-200/80 text-slate-800'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <span className={`text-xs font-bold uppercase tracking-wider ${activeTab === 'records' ? 'text-emerald-100' : 'text-slate-500'}`}>
+                Clinical Records
+              </span>
+              <div className={`p-2.5 rounded-xl ${activeTab === 'records' ? 'bg-white/20' : 'bg-teal-50 text-teal-600'}`}>
+                <FileText className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="text-3xl font-extrabold tracking-tight mb-1">{totalRecordsCount}</div>
+            <div className={`text-xs flex items-center justify-between ${activeTab === 'records' ? 'text-emerald-100' : 'text-slate-500'}`}>
+              <span>Diagnoses & Prescriptions</span>
+              <span className="font-semibold underline flex items-center gap-0.5">View all <ArrowRight className="w-3 h-3" /></span>
+            </div>
+          </motion.div>
+
+          {/* Stat 3: Today's Appointments */}
+          <motion.div
+            whileHover={{ y: -4, scale: 1.01 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => { setActiveTab('appointments'); setAppointmentFilter('TODAY'); }}
+            className={`cursor-pointer rounded-2xl p-6 transition-all border shadow-sm ${
+              activeTab === 'appointments' && appointmentFilter === 'TODAY'
+                ? 'bg-gradient-to-br from-emerald-600 to-teal-600 text-white border-emerald-600 shadow-emerald-500/20' 
+                : 'bg-white hover:border-emerald-300 border-slate-200/80 text-slate-800'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <span className={`text-xs font-bold uppercase tracking-wider ${activeTab === 'appointments' && appointmentFilter === 'TODAY' ? 'text-emerald-100' : 'text-slate-500'}`}>
+                Today's Schedule
+              </span>
+              <div className={`p-2.5 rounded-xl ${activeTab === 'appointments' && appointmentFilter === 'TODAY' ? 'bg-white/20' : 'bg-blue-50 text-blue-600'}`}>
+                <Calendar className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="text-3xl font-extrabold tracking-tight mb-1">{todayAppointmentsCount}</div>
+            <div className={`text-xs flex items-center justify-between ${activeTab === 'appointments' && appointmentFilter === 'TODAY' ? 'text-emerald-100' : 'text-slate-500'}`}>
+              <span>Scheduled visits today</span>
+              <span className="font-semibold underline flex items-center gap-0.5">Filter today <ArrowRight className="w-3 h-3" /></span>
+            </div>
+          </motion.div>
+
+          {/* Stat 4: Completed Consultations */}
+          <motion.div
+            whileHover={{ y: -4, scale: 1.01 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => { setActiveTab('appointments'); setAppointmentFilter('COMPLETED'); }}
+            className={`cursor-pointer rounded-2xl p-6 transition-all border shadow-sm ${
+              activeTab === 'appointments' && appointmentFilter === 'COMPLETED'
+                ? 'bg-gradient-to-br from-emerald-600 to-teal-600 text-white border-emerald-600 shadow-emerald-500/20' 
+                : 'bg-white hover:border-emerald-300 border-slate-200/80 text-slate-800'
+            }`}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <span className={`text-xs font-bold uppercase tracking-wider ${activeTab === 'appointments' && appointmentFilter === 'COMPLETED' ? 'text-emerald-100' : 'text-slate-500'}`}>
+                Completed Visits
+              </span>
+              <div className={`p-2.5 rounded-xl ${activeTab === 'appointments' && appointmentFilter === 'COMPLETED' ? 'bg-white/20' : 'bg-green-50 text-green-600'}`}>
+                <CheckCircle className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="text-3xl font-extrabold tracking-tight mb-1">{completedAppointmentsCount}</div>
+            <div className={`text-xs flex items-center justify-between ${activeTab === 'appointments' && appointmentFilter === 'COMPLETED' ? 'text-emerald-100' : 'text-slate-500'}`}>
+              <span>Out of {appointments.length} total visits</span>
+              <span className="font-semibold underline flex items-center gap-0.5">Filter done <ArrowRight className="w-3 h-3" /></span>
+            </div>
+          </motion.div>
         </div>
 
-        {/* Manage Medical Records Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
-        >
-          <Card className="shadow-xl border-0 bg-white/80 backdrop-blur-sm">
-            <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-blue-50 to-green-50">
-              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                <div>
-                  <CardTitle className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-                    <FileText className="w-6 h-6 text-blue-600" />
-                    Medical Records Management
-                  </CardTitle>
-                  <p className="text-sm text-gray-600 mt-1">Manage and track all patient medical records</p>
-                </div>
-                <Button 
-                  className="bg-gradient-to-r from-blue-500 to-green-500 hover:from-blue-600 hover:to-green-600 text-white shadow-lg hover:shadow-xl transition-all duration-300 flex items-center gap-2"
-                  onClick={() => { setShowCreateModal(true); resetForm(); }}
+        {/* Tab Navigation Bar */}
+        <div className="flex items-center gap-2 border-b border-slate-200 mb-8 overflow-x-auto pb-1">
+          <button
+            onClick={() => setActiveTab('overview')}
+            className={`px-5 py-3 rounded-xl font-semibold text-sm transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeTab === 'overview'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Activity className="w-4 h-4" />
+            Clinic Overview
+          </button>
+
+          <button
+            onClick={() => setActiveTab('appointments')}
+            className={`px-5 py-3 rounded-xl font-semibold text-sm transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeTab === 'appointments'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Calendar className="w-4 h-4" />
+            Appointments
+            <span className={`px-2 py-0.5 text-xs rounded-full font-bold ${
+              activeTab === 'appointments' ? 'bg-white/25 text-white' : 'bg-slate-200 text-slate-700'
+            }`}>
+              {appointments.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('patients')}
+            className={`px-5 py-3 rounded-xl font-semibold text-sm transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeTab === 'patients'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            My Patients
+            <span className={`px-2 py-0.5 text-xs rounded-full font-bold ${
+              activeTab === 'patients' ? 'bg-white/25 text-white' : 'bg-slate-200 text-slate-700'
+            }`}>
+              {myPatients.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('records')}
+            className={`px-5 py-3 rounded-xl font-semibold text-sm transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeTab === 'records'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <FileText className="w-4 h-4" />
+            Medical Records
+            <span className={`px-2 py-0.5 text-xs rounded-full font-bold ${
+              activeTab === 'records' ? 'bg-white/25 text-white' : 'bg-slate-200 text-slate-700'
+            }`}>
+              {medicalRecords.length}
+            </span>
+          </button>
+        </div>
+
+        {/* TAB 1: OVERVIEW & SCHEDULE */}
+        {activeTab === 'overview' && (
+          <div className="space-y-8">
+            {/* Quick Consultation Jump Banner */}
+            <div className="bg-gradient-to-r from-emerald-600 to-teal-700 rounded-3xl p-6 md:p-8 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+              <div className="space-y-2 max-w-2xl">
+                <Badge className="bg-white/20 text-white border-0 px-3 py-1 text-xs uppercase tracking-wider font-bold">
+                  Cardiology Clinic Live Desk
+                </Badge>
+                <h2 className="text-2xl md:text-3xl font-bold">
+                  Ready for Today's Patient Consultations?
+                </h2>
+                <p className="text-emerald-100 text-sm md:text-base leading-relaxed">
+                  You have <span className="font-bold underline">{todayAppointmentsCount} scheduled patients</span> today. Click on any patient record to view medical history, allergies, or add prescriptions.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  onClick={() => { setActiveTab('appointments'); setAppointmentFilter('TODAY'); }}
+                  className="bg-white text-emerald-800 hover:bg-emerald-50 font-bold shadow-lg flex items-center gap-2"
+                >
+                  <Calendar className="w-4 h-4 text-emerald-600" />
+                  View Today's Roster
+                </Button>
+                <Button
+                  onClick={() => { resetForm(); setShowCreateModal(true); }}
+                  className="bg-emerald-800/80 hover:bg-emerald-900 text-white border border-emerald-400/30 flex items-center gap-2"
                 >
                   <Plus className="w-4 h-4" />
-                  Add New Record
+                  Fast Record Entry
                 </Button>
-              </div>
-            </CardHeader>
-
-            {/* Search and Filter Bar */}
-            <div className="p-6 bg-gray-50 border-b border-gray-100">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                  <Input
-                    type="text"
-                    placeholder="Search by diagnosis, treatment, or patient..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-10 border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 rounded-lg shadow-sm"
-                  />
-                </div>
-                <div className="relative">
-                  <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                  <Select
-                    value={filterPatient}
-                    onChange={(e) => setFilterPatient(e.target.value)}
-                    className="pl-10 border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 rounded-lg shadow-sm"
-                  >
-                    <option value="">All Patients</option>
-                    {myPatients.map(patient => (
-                      <option key={patient.id} value={patient.id.toString()}>
-                        {patient.name}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="flex items-center gap-2 text-sm text-gray-600">
-                  <AlertCircle className="w-4 h-4" />
-                  {filteredRecords.length} record{filteredRecords.length !== 1 ? 's' : ''} found
-                </div>
               </div>
             </div>
 
-            <CardContent className="p-6">
-              <AnimatePresence mode="wait">
-                {filteredRecords.length > 0 ? (
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="overflow-x-auto rounded-lg border border-gray-200"
+            {/* Split Grid: Today's Appointments & Recent Clinical Records */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              {/* Left: Next Appointments */}
+              <Card className="border border-slate-200/80 shadow-sm rounded-2xl overflow-hidden bg-white">
+                <CardHeader className="bg-slate-50/80 border-b border-slate-100 px-6 py-4 flex flex-row items-center justify-between">
+                  <CardTitle className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                    <Clock className="w-5 h-5 text-emerald-600" />
+                    Today & Upcoming Schedule
+                  </CardTitle>
+                  <Button 
+                    variant="ghost" 
+                    size="sm" 
+                    onClick={() => setActiveTab('appointments')}
+                    className="text-xs text-emerald-700 hover:text-emerald-800 font-semibold"
                   >
-                    <table className="min-w-full divide-y divide-gray-200">
-                      <thead className="bg-gradient-to-r from-gray-50 to-gray-100">
-                        <tr>
-                          {['Patient', 'Diagnosis', 'Treatment', 'Prescription', 'Notes', 'Actions'].map((header) => (
-                            <th 
-                              key={header}
-                              className="px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider"
-                            >
-                              {header}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="bg-white divide-y divide-gray-200">
-                        <AnimatePresence>
-                          {filteredRecords.map((record, index) => (
-                            <motion.tr 
-                              key={record.id}
-                              initial={{ opacity: 0, x: -20 }}
-                              animate={{ opacity: 1, x: 0 }}
-                              exit={{ opacity: 0, x: 20 }}
-                              transition={{ delay: index * 0.05 }}
-                              className="hover:bg-blue-50 transition-colors duration-200"
-                            >
-                              <td className="px-6 py-4 whitespace-nowrap">
-                                <div className="flex items-center">
-                                  <div className="w-10 h-10 rounded-full bg-gradient-to-r from-blue-400 to-green-400 flex items-center justify-center text-white font-semibold mr-3">
-                                    {getPatientName(record.patientId).charAt(0)}
-                                  </div>
-                                  <div>
-                                    <div className="font-medium text-gray-900">{getPatientName(record.patientId)}</div>
-                                    <div className="text-sm text-gray-500">ID: {record.patientId}</div>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="px-6 py-4">
-                                <div className="text-sm font-medium text-gray-900 max-w-xs truncate">{record.diagnosis}</div>
-                              </td>
-                              <td className="px-6 py-4">
-                                <div className="text-sm text-gray-700 max-w-xs truncate">{record.treatment || 'N/A'}</div>
-                              </td>
-                              <td className="px-6 py-4">
-                                <div className="text-sm text-gray-700 max-w-xs truncate">{record.prescription || 'N/A'}</div>
-                              </td>
-                              <td className="px-6 py-4">
-                                <div className="text-sm text-gray-500 max-w-xs truncate">{record.notes || 'N/A'}</div>
-                              </td>
-                              <td className="px-6 py-4 whitespace-nowrap">
-                                <div className="flex gap-2">
-                                  <motion.button
-                                    whileHover={{ scale: 1.05 }}
-                                    whileTap={{ scale: 0.95 }}
-                                    onClick={() => openEditModal(record)}
-                                    className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg transition-colors duration-200"
-                                    title="Edit"
-                                  >
-                                    <Edit className="w-4 h-4" />
-                                  </motion.button>
-                                  <motion.button
-                                    whileHover={{ scale: 1.05 }}
-                                    whileTap={{ scale: 0.95 }}
-                                    onClick={() => handleDeleteRecord(record.id)}
-                                    className="p-2 text-red-600 hover:bg-red-100 rounded-lg transition-colors duration-200"
-                                    title="Delete"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </motion.button>
-                                </div>
-                              </td>
-                            </motion.tr>
-                          ))}
-                        </AnimatePresence>
-                      </tbody>
-                    </table>
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.9 }}
-                    className="text-center py-16"
-                  >
-                    <div className="w-24 h-24 mx-auto mb-4 bg-gradient-to-br from-gray-100 to-gray-200 rounded-full flex items-center justify-center">
-                      <FileText className="w-12 h-12 text-gray-400" />
-                    </div>
-                    <h3 className="text-lg font-semibold text-gray-700 mb-2">No medical records found</h3>
-                    <p className="text-gray-500 mb-4">
-                      {searchTerm || filterPatient ? 'Try adjusting your search or filter' : 'Create your first medical record to get started'}
-                    </p>
-                    {!searchTerm && !filterPatient && (
-                      <Button 
-                        onClick={() => { setShowCreateModal(true); resetForm(); }}
-                        className="bg-gradient-to-r from-blue-500 to-green-500 hover:from-blue-600 hover:to-green-600 text-white"
-                      >
-                        <Plus className="w-4 h-4 mr-2" />
-                        Add First Record
-                      </Button>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </CardContent>
-          </Card>
-        </motion.div>
+                    View All ({appointments.length}) →
+                  </Button>
+                </CardHeader>
+                <CardContent className="p-0 divide-y divide-slate-100">
+                  {appointments.slice(0, 5).map(apt => {
+                    const patient = getPatient(apt.patientId);
+                    return (
+                      <div key={apt.id} className="p-4 hover:bg-emerald-50/40 transition-colors flex items-center justify-between gap-4">
+                        <div 
+                          className="flex items-center gap-3 cursor-pointer flex-1"
+                          onClick={() => patient && setSelectedPatientForDetail(patient)}
+                        >
+                          <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-emerald-500 to-teal-400 text-white font-bold flex items-center justify-center text-sm shadow-sm">
+                            {patient?.name?.charAt(0) || 'P'}
+                          </div>
+                          <div>
+                            <div className="font-bold text-slate-800 text-sm hover:text-emerald-700 flex items-center gap-1.5">
+                              {patient?.name || `Patient #${apt.patientId}`}
+                              <Eye className="w-3.5 h-3.5 text-slate-400" />
+                            </div>
+                            <div className="text-xs text-slate-500 truncate max-w-xs">
+                              {apt.notes || 'Routine consultation'}
+                            </div>
+                          </div>
+                        </div>
 
-        {/* My Appointments Section - Table View */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5 }}
-          className="mt-8"
-        >
-          <Card className="shadow-xl border-0 bg-white/80 backdrop-blur-sm">
-            <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-green-50 to-blue-50">
-              <CardTitle className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-                <Calendar className="w-6 h-6 text-green-600" />
-                My Appointments
-              </CardTitle>
+                        <div className="text-right">
+                          <div className="text-xs font-semibold text-slate-700">
+                            {apt.appointmentDate ? new Date(apt.appointmentDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Time pending'}
+                          </div>
+                          <Badge className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                            apt.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' :
+                            apt.status === 'CANCELLED' ? 'bg-slate-200 text-slate-700' :
+                            'bg-blue-100 text-blue-800'
+                          }`}>
+                            {apt.status}
+                          </Badge>
+                        </div>
+
+                        <div>
+                          {apt.status !== 'COMPLETED' ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleUpdateAppointmentStatus(apt.id, 'COMPLETED')}
+                              disabled={statusUpdatingId === apt.id}
+                              className="text-xs h-8 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                              title="Mark as Completed"
+                            >
+                              <Check className="w-3.5 h-3.5 mr-1" />
+                              Done
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => handleStartConsultation(apt)}
+                              className="text-xs h-8 text-slate-500 hover:text-emerald-700"
+                            >
+                              <FileText className="w-3.5 h-3.5 mr-1" />
+                              Record
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+
+              {/* Right: Recent Clinical Records */}
+              <Card className="border border-slate-200/80 shadow-sm rounded-2xl overflow-hidden bg-white">
+                <CardHeader className="bg-slate-50/80 border-b border-slate-100 px-6 py-4 flex flex-row items-center justify-between">
+                  <CardTitle className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                    <FileText className="w-5 h-5 text-teal-600" />
+                    Recent Clinical Notes
+                  </CardTitle>
+                  <Button 
+                    variant="ghost" 
+                    size="sm" 
+                    onClick={() => setActiveTab('records')}
+                    className="text-xs text-teal-700 hover:text-teal-800 font-semibold"
+                  >
+                    View All ({medicalRecords.length}) →
+                  </Button>
+                </CardHeader>
+                <CardContent className="p-0 divide-y divide-slate-100">
+                  {medicalRecords.slice(0, 5).map(record => (
+                    <div 
+                      key={record.id} 
+                      onClick={() => setSelectedRecordForDetail(record)}
+                      className="p-4 hover:bg-teal-50/40 transition-colors cursor-pointer flex items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-slate-800 text-sm">
+                            {getPatientName(record.patientId)}
+                          </span>
+                          <span className="text-xs text-slate-400">•</span>
+                          <span className="text-xs text-slate-500">
+                            {record.recordDate ? new Date(record.recordDate).toLocaleDateString() : 'Recent'}
+                          </span>
+                        </div>
+                        <p className="text-xs font-semibold text-emerald-800 line-clamp-1">
+                          {record.diagnosis}
+                        </p>
+                        <p className="text-xs text-slate-500 line-clamp-1">
+                          Rx: {record.prescription || 'No active prescription listed'}
+                        </p>
+                      </div>
+
+                      <div className="p-2 text-slate-400 hover:text-teal-600">
+                        <Eye className="w-4 h-4" />
+                      </div>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: INTERACTIVE APPOINTMENTS */}
+        {activeTab === 'appointments' && (
+          <Card className="border border-slate-200/80 shadow-sm rounded-2xl overflow-hidden bg-white">
+            <CardHeader className="bg-slate-50/80 border-b border-slate-100 p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <div>
+                <CardTitle className="text-xl font-bold text-slate-800 flex items-center gap-2">
+                  <Calendar className="w-5 h-5 text-emerald-600" />
+                  Appointment Management
+                </CardTitle>
+                <p className="text-xs text-slate-500 mt-1">
+                  Click on any patient name to open their 360° health history, or update visit status directly.
+                </p>
+              </div>
+
+              {/* Status Filter Pills */}
+              <div className="flex flex-wrap items-center gap-1.5 bg-slate-200/60 p-1.5 rounded-xl text-xs font-semibold">
+                {['ALL', 'TODAY', 'UPCOMING', 'COMPLETED', 'CANCELLED'].map(filterKey => (
+                  <button
+                    key={filterKey}
+                    onClick={() => setAppointmentFilter(filterKey)}
+                    className={`px-3 py-1.5 rounded-lg transition-all ${
+                      appointmentFilter === filterKey 
+                        ? 'bg-white text-emerald-800 shadow-sm font-bold' 
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {filterKey}
+                  </button>
+                ))}
+              </div>
             </CardHeader>
-            <CardContent className="p-6">
-              <AnimatePresence mode="wait">
-                {appointments.length > 0 ? (
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="overflow-x-auto"
-                  >
-                    <table className="w-full">
-                      <thead className="bg-gray-50">
-                        <tr>
-                          <th className="text-left p-4 font-semibold text-gray-700 border-b">Patient ID</th>
-                          <th className="text-left p-4 font-semibold text-gray-700 border-b">Patient Name</th>
-                          <th className="text-left p-4 font-semibold text-gray-700 border-b">Date</th>
-                          <th className="text-left p-4 font-semibold text-gray-700 border-b">Time</th>
-                          <th className="text-left p-4 font-semibold text-gray-700 border-b">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <AnimatePresence>
-                          {appointments.map((appointment, index) => {
-                            const patientName = getPatientName(appointment.patientId);
-                            const appointmentDate = appointment.appointmentDate 
-                              ? new Date(appointment.appointmentDate).toISOString().split('T')[0]
-                              : 'Not scheduled';
-                            const appointmentTime = appointment.appointmentDate
-                              ? new Date(appointment.appointmentDate).toLocaleTimeString('en-US', { 
-                                  hour: '2-digit', 
-                                  minute: '2-digit',
-                                  hour12: false 
-                                })
-                              : '--:--';
-                            
-                            return (
-                              <motion.tr
-                                key={appointment.id}
-                                initial={{ opacity: 0, x: -20 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                exit={{ opacity: 0, x: 20 }}
-                                transition={{ delay: index * 0.05 }}
-                                className="border-b hover:bg-gray-50 transition-colors"
+
+            {/* Search Bar */}
+            <div className="p-4 bg-slate-50/50 border-b border-slate-100 flex items-center justify-between">
+              <div className="relative w-full max-w-md">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <Input
+                  placeholder="Search by patient name or consultation note..."
+                  value={appointmentSearchQuery}
+                  onChange={(e) => setAppointmentSearchQuery(e.target.value)}
+                  className="pl-9 bg-white border-slate-200 rounded-xl text-xs"
+                />
+              </div>
+              <div className="text-xs text-slate-500 font-medium pl-4">
+                Showing {filteredAppointments.length} appointments
+              </div>
+            </div>
+
+            <CardContent className="p-0 overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50/75 border-b border-slate-200 text-slate-600 text-xs uppercase tracking-wider font-semibold">
+                    <th className="py-3.5 px-6">Patient</th>
+                    <th className="py-3.5 px-6">Date & Time</th>
+                    <th className="py-3.5 px-6">Reason / Note</th>
+                    <th className="py-3.5 px-6">Status</th>
+                    <th className="py-3.5 px-6 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {filteredAppointments.map(apt => {
+                    const patient = getPatient(apt.patientId);
+                    const aptDate = apt.appointmentDate ? new Date(apt.appointmentDate) : null;
+                    return (
+                      <tr key={apt.id} className="hover:bg-emerald-50/30 transition-colors">
+                        <td className="py-4 px-6">
+                          <div 
+                            className="flex items-center gap-3 cursor-pointer group"
+                            onClick={() => patient && setSelectedPatientForDetail(patient)}
+                          >
+                            <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 text-white font-bold flex items-center justify-center text-sm shadow-sm group-hover:ring-2 group-hover:ring-emerald-400 transition-all">
+                              {patient?.name?.charAt(0) || 'P'}
+                            </div>
+                            <div>
+                              <div className="font-bold text-slate-800 group-hover:text-emerald-700 flex items-center gap-1.5">
+                                {patient?.name || `Patient #${apt.patientId}`}
+                                <Eye className="w-3.5 h-3.5 text-slate-300 group-hover:text-emerald-600 transition-colors" />
+                              </div>
+                              <div className="text-xs text-slate-400">
+                                {patient?.bloodType ? `Blood: ${patient.bloodType} • ` : ''}
+                                {patient?.gender || 'Patient'}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="py-4 px-6 text-slate-700">
+                          <div className="font-medium text-xs text-slate-800">
+                            {aptDate ? aptDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : 'Pending'}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {aptDate ? aptDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'}
+                          </div>
+                        </td>
+
+                        <td className="py-4 px-6 text-slate-600 text-xs max-w-xs">
+                          <span className="line-clamp-2">{apt.notes || 'Routine consultation'}</span>
+                        </td>
+
+                        <td className="py-4 px-6">
+                          <Badge className={`text-xs px-2.5 py-1 rounded-full font-bold ${
+                            apt.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' :
+                            apt.status === 'CANCELLED' ? 'bg-slate-200 text-slate-700' :
+                            'bg-blue-100 text-blue-800'
+                          }`}>
+                            {apt.status}
+                          </Badge>
+                        </td>
+
+                        <td className="py-4 px-6 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {/* Open Patient 360 */}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => patient && setSelectedPatientForDetail(patient)}
+                              className="h-8 px-2 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50"
+                              title="View Patient Medical Profile"
+                            >
+                              <User className="w-4 h-4" />
+                            </Button>
+
+                            {/* Record Entry */}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => handleStartConsultation(apt)}
+                              className="h-8 px-2 text-slate-500 hover:text-teal-700 hover:bg-teal-50"
+                              title="Start Consultation / Add Record"
+                            >
+                              <Stethoscope className="w-4 h-4" />
+                            </Button>
+
+                            {/* Mark Complete */}
+                            {apt.status !== 'COMPLETED' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleUpdateAppointmentStatus(apt.id, 'COMPLETED')}
+                                disabled={statusUpdatingId === apt.id}
+                                className="h-8 text-xs border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                                title="Mark as Completed"
                               >
-                                <td className="p-4 text-gray-700">{appointment.patientId}</td>
-                                <td className="p-4 text-gray-700 font-medium">{patientName}</td>
-                                <td className="p-4 text-gray-700">{appointmentDate}</td>
-                                <td className="p-4 text-gray-700">{appointmentTime}</td>
-                                <td className="p-4">
-                                  <Badge 
-                                    className={`
-                                      ${appointment.status === 'COMPLETED' 
-                                        ? 'bg-green-500 hover:bg-green-600 text-white' 
-                                        : appointment.status === 'CONFIRMED' || appointment.status === 'SCHEDULED'
-                                        ? 'bg-green-500 hover:bg-green-600 text-white'
-                                        : appointment.status === 'CANCELLED'
-                                        ? 'bg-gray-500 hover:bg-gray-600 text-white'
-                                        : appointment.status === 'PENDING'
-                                        ? 'bg-red-500 hover:bg-red-600 text-white'
-                                        : 'bg-gray-400 hover:bg-gray-500 text-white'
-                                      } font-semibold px-4 py-1 rounded-full`}
-                                  >
-                                    {appointment.status}
-                                  </Badge>
-                                </td>
-                              </motion.tr>
-                            );
-                          })}
-                        </AnimatePresence>
-                      </tbody>
-                    </table>
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.9 }}
-                    className="text-center py-16"
-                  >
-                    <div className="w-24 h-24 mx-auto mb-4 bg-gradient-to-br from-gray-100 to-gray-200 rounded-full flex items-center justify-center">
-                      <Calendar className="w-12 h-12 text-gray-400" />
-                    </div>
-                    <h3 className="text-lg font-semibold text-gray-700 mb-2">No appointments scheduled</h3>
-                    <p className="text-gray-500">Your appointment schedule is clear</p>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                                <Check className="w-3.5 h-3.5 mr-1" />
+                                Done
+                              </Button>
+                            )}
+
+                            {/* Cancel */}
+                            {apt.status !== 'CANCELLED' && apt.status !== 'COMPLETED' && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => handleUpdateAppointmentStatus(apt.id, 'CANCELLED')}
+                                disabled={statusUpdatingId === apt.id}
+                                className="h-8 px-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                title="Cancel Appointment"
+                              >
+                                <XCircle className="w-4 h-4" />
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {filteredAppointments.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="py-12 text-center text-slate-500 text-sm">
+                        No appointments found matching the selected filter.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </CardContent>
           </Card>
-        </motion.div>
+        )}
 
-        {/* Create Medical Record Modal */}
+        {/* TAB 3: "MY PATIENTS" DIRECTORY (CLICKABLE 360° VIEW) */}
+        {activeTab === 'patients' && (
+          <div className="space-y-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
+                  <Users className="w-5 h-5 text-emerald-600" />
+                  Clinic Patient Directory ({myPatients.length})
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Click on any patient card to inspect comprehensive vitals, known allergies, chronic medications, and past visits.
+                </p>
+              </div>
+
+              <div className="relative w-full md:w-80">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <Input
+                  placeholder="Filter by name, phone, or blood group..."
+                  value={patientSearchQuery}
+                  onChange={(e) => setPatientSearchQuery(e.target.value)}
+                  className="pl-9 bg-white border-slate-200 rounded-xl text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredPatients.map(patient => {
+                const patientRecords = medicalRecords.filter(r => r.patientId === patient.id);
+                const patientAppointments = appointments.filter(a => a.patientId === patient.id);
+                const age = calculateAge(patient.dateOfBirth);
+
+                return (
+                  <motion.div
+                    key={patient.id}
+                    whileHover={{ y: -4 }}
+                    className="bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md hover:border-emerald-300 transition-all p-5 flex flex-col justify-between"
+                  >
+                    <div>
+                      {/* Top Header */}
+                      <div className="flex items-start justify-between gap-3 mb-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-white font-bold text-lg flex items-center justify-center shadow-md shadow-emerald-500/20">
+                            {patient.name?.charAt(0) || 'P'}
+                          </div>
+                          <div>
+                            <h3 className="font-bold text-slate-900 text-base leading-snug">
+                              {patient.name}
+                            </h3>
+                            <div className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
+                              <span>{patient.gender || 'Patient'}</span>
+                              {age && <span>• {age} yrs</span>}
+                              <span>• ID #{patient.id}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {patient.bloodType && (
+                          <span className="px-2.5 py-1 bg-rose-50 text-rose-700 text-xs font-black rounded-lg border border-rose-200">
+                            {patient.bloodType}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Clinical Badges */}
+                      <div className="space-y-2 mb-4 bg-slate-50/80 p-3 rounded-xl border border-slate-100 text-xs">
+                        {patient.allergies && (
+                          <div className="flex items-center gap-2 text-rose-800">
+                            <ShieldAlert className="w-3.5 h-3.5 flex-shrink-0 text-rose-500" />
+                            <span className="truncate font-medium">Allergy: {patient.allergies}</span>
+                          </div>
+                        )}
+                        {patient.medications && (
+                          <div className="flex items-center gap-2 text-slate-700">
+                            <Pill className="w-3.5 h-3.5 flex-shrink-0 text-emerald-600" />
+                            <span className="truncate">Rx: {patient.medications}</span>
+                          </div>
+                        )}
+                        {patient.phone && (
+                          <div className="flex items-center gap-2 text-slate-500">
+                            <Phone className="w-3.5 h-3.5 flex-shrink-0" />
+                            <span>{patient.phone}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Metrics */}
+                      <div className="grid grid-cols-2 gap-2 text-center text-xs mb-4">
+                        <div className="bg-emerald-50/50 p-2 rounded-lg border border-emerald-100/60">
+                          <span className="block text-slate-500 text-[10px] uppercase font-bold">Total Visits</span>
+                          <span className="font-extrabold text-emerald-800 text-sm">{patientAppointments.length}</span>
+                        </div>
+                        <div className="bg-teal-50/50 p-2 rounded-lg border border-teal-100/60">
+                          <span className="block text-slate-500 text-[10px] uppercase font-bold">Records</span>
+                          <span className="font-extrabold text-teal-800 text-sm">{patientRecords.length}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                      <Button
+                        size="sm"
+                        onClick={() => setSelectedPatientForDetail(patient)}
+                        className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold h-9 rounded-xl shadow-sm"
+                      >
+                        <Eye className="w-3.5 h-3.5 mr-1.5" />
+                        Medical History
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setFormData({
+                            patientId: patient.id,
+                            appointmentId: '',
+                            diagnosis: '',
+                            treatment: '',
+                            prescription: '',
+                            notes: ''
+                          });
+                          setShowCreateModal(true);
+                        }}
+                        className="h-9 px-3 border-slate-200 text-slate-700 hover:bg-slate-50 text-xs"
+                        title="Add Clinical Record"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: CLINICAL MEDICAL RECORDS */}
+        {activeTab === 'records' && (
+          <Card className="border border-slate-200/80 shadow-sm rounded-2xl overflow-hidden bg-white">
+            <CardHeader className="bg-slate-50/80 border-b border-slate-100 p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <div>
+                <CardTitle className="text-xl font-bold text-slate-800 flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-teal-600" />
+                  Clinical Diagnoses & Treatment Records
+                </CardTitle>
+                <p className="text-xs text-slate-500 mt-1">
+                  Click on any record row to inspect full clinical notes, treatment guidelines, and prescription dosages.
+                </p>
+              </div>
+
+              <Button 
+                onClick={() => { resetForm(); setShowCreateModal(true); }}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-10 px-4 rounded-xl flex items-center gap-2 shadow-sm"
+              >
+                <Plus className="w-4 h-4" />
+                Add Clinical Note
+              </Button>
+            </CardHeader>
+
+            {/* Filter & Search Bar */}
+            <div className="p-4 bg-slate-50/50 border-b border-slate-100 flex flex-col md:flex-row gap-3 items-center justify-between">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full md:max-w-xl">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <Input
+                    placeholder="Search diagnosis, prescription, or notes..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="pl-9 bg-white border-slate-200 rounded-xl text-xs"
+                  />
+                </div>
+                <Select
+                  value={filterPatient}
+                  onChange={(e) => setFilterPatient(e.target.value)}
+                  className="bg-white border-slate-200 rounded-xl text-xs"
+                >
+                  <option value="">All Patients</option>
+                  {myPatients.map(p => (
+                    <option key={p.id} value={String(p.id)}>{p.name}</option>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="text-xs text-slate-500 font-medium">
+                {filteredRecords.length} record{filteredRecords.length !== 1 ? 's' : ''} on file
+              </div>
+            </div>
+
+            <CardContent className="p-0 overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50/75 border-b border-slate-200 text-slate-600 text-xs uppercase tracking-wider font-semibold">
+                    <th className="py-3.5 px-6">Patient</th>
+                    <th className="py-3.5 px-6">Diagnosis</th>
+                    <th className="py-3.5 px-6">Treatment Plan</th>
+                    <th className="py-3.5 px-6">Prescription</th>
+                    <th className="py-3.5 px-6">Date</th>
+                    <th className="py-3.5 px-6 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {filteredRecords.map(record => (
+                    <tr 
+                      key={record.id} 
+                      className="hover:bg-teal-50/30 transition-colors group cursor-pointer"
+                      onClick={() => setSelectedRecordForDetail(record)}
+                    >
+                      <td className="py-4 px-6">
+                        <div className="font-bold text-slate-800 text-xs flex items-center gap-1.5 group-hover:text-teal-700">
+                          {getPatientName(record.patientId)}
+                          <Eye className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-600" />
+                        </div>
+                        <div className="text-[11px] text-slate-400">ID #{record.patientId}</div>
+                      </td>
+
+                      <td className="py-4 px-6 max-w-xs">
+                        <div className="font-semibold text-slate-800 text-xs truncate">
+                          {record.diagnosis}
+                        </div>
+                      </td>
+
+                      <td className="py-4 px-6 max-w-xs text-slate-600 text-xs truncate">
+                        {record.treatment || 'Standard clinical guidance'}
+                      </td>
+
+                      <td className="py-4 px-6 max-w-xs text-slate-600 text-xs truncate">
+                        {record.prescription ? (
+                          <span className="bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded font-medium border border-emerald-200/60">
+                            {record.prescription}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400 italic">None</span>
+                        )}
+                      </td>
+
+                      <td className="py-4 px-6 text-slate-500 text-xs whitespace-nowrap">
+                        {record.recordDate ? new Date(record.recordDate).toLocaleDateString() : 'Recent'}
+                      </td>
+
+                      <td className="py-4 px-6 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setSelectedRecordForDetail(record)}
+                            className="h-8 w-8 p-0 text-slate-400 hover:text-teal-700 hover:bg-teal-50"
+                            title="View Full Clinical Note"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => openEditModal(record)}
+                            className="h-8 w-8 p-0 text-slate-400 hover:text-blue-600 hover:bg-blue-50"
+                            title="Edit"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleDeleteRecord(record.id)}
+                            className="h-8 w-8 p-0 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            title="Delete"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredRecords.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-slate-500 text-sm">
+                        No medical records match your query.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* MODAL 1: PATIENT 360° PROFILE VIEW */}
         <AnimatePresence>
-          {showCreateModal && (
+          {selectedPatientForDetail && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
-              onClick={() => { setShowCreateModal(false); resetForm(); }}
+              className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+              onClick={() => setSelectedPatientForDetail(null)}
             >
               <motion.div
-                initial={{ scale: 0.9, y: 20 }}
+                initial={{ scale: 0.95, y: 15 }}
                 animate={{ scale: 1, y: 0 }}
-                exit={{ scale: 0.9, y: 20 }}
-                transition={{ type: "spring", duration: 0.5 }}
-                className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden"
+                exit={{ scale: 0.95, y: 15 }}
+                className="bg-white rounded-3xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col"
                 onClick={(e) => e.stopPropagation()}
               >
-                {/* Modal Header */}
-                <div className="bg-gradient-to-r from-blue-500 to-green-500 p-6 text-white">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center">
-                        <Plus className="w-6 h-6" />
-                      </div>
-                      <div>
-                        <h2 className="text-2xl font-bold">Create Medical Record</h2>
-                        <p className="text-blue-100 text-sm">Add a new patient medical record</p>
-                      </div>
+                {/* Header */}
+                <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white p-6 relative">
+                  <button
+                    onClick={() => setSelectedPatientForDetail(null)}
+                    className="absolute top-5 right-5 p-2 rounded-full hover:bg-white/20 transition-colors"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+
+                  <div className="flex items-center gap-4">
+                    <div className="w-16 h-16 rounded-2xl bg-white/20 text-white text-2xl font-black flex items-center justify-center shadow-lg">
+                      {selectedPatientForDetail.name?.charAt(0) || 'P'}
                     </div>
-                    <motion.button
-                      whileHover={{ scale: 1.1, rotate: 90 }}
-                      whileTap={{ scale: 0.9 }}
-                      onClick={() => { setShowCreateModal(false); resetForm(); }}
-                      className="p-2 hover:bg-white/20 rounded-lg transition-colors"
-                    >
-                      <X className="w-6 h-6" />
-                    </motion.button>
+                    <div>
+                      <h2 className="text-2xl font-bold">{selectedPatientForDetail.name}</h2>
+                      <p className="text-emerald-100 text-sm">
+                        Patient #{selectedPatientForDetail.id} • {selectedPatientForDetail.gender} • {calculateAge(selectedPatientForDetail.dateOfBirth)} years old
+                      </p>
+                    </div>
                   </div>
                 </div>
 
-                {/* Modal Body */}
-                <div className="p-6 overflow-y-auto max-h-[calc(90vh-180px)]">
-                  <form onSubmit={handleCreateRecord} className="space-y-5">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      {/* Patient Selection */}
-                      <div className="md:col-span-2">
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                          Patient <span className="text-red-500">*</span>
-                        </label>
-                        <div className="relative">
-                          <Users className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                          <Select
-                            value={formData.patientId}
-                            onChange={(e) => setFormData({...formData, patientId: e.target.value})}
-                            required
-                            className="pl-10 border-2 border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-lg transition-all"
-                          >
-                            <option value="">Select Patient</option>
-                            {myPatients.map(patient => (
-                              <option key={patient.id} value={patient.id}>
-                                {patient.name}
-                              </option>
-                            ))}
-                          </Select>
-                        </div>
-                      </div>
+                {/* Body Content */}
+                <div className="p-6 overflow-y-auto space-y-6 flex-1 text-sm">
+                  {/* Critical Safety & Vitals Grid */}
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Blood Group</span>
+                      <span className="text-base font-black text-rose-600">
+                        {selectedPatientForDetail.bloodType || 'Not tested'}
+                      </span>
+                    </div>
 
-                      {/* Appointment Selection */}
-                      <div className="md:col-span-2">
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                          Appointment <span className="text-gray-400">(Optional)</span>
-                        </label>
-                        <div className="relative">
-                          <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                          <Select
-                            value={formData.appointmentId}
-                            onChange={(e) => setFormData({...formData, appointmentId: e.target.value})}
-                            className="pl-10 border-2 border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-lg transition-all"
-                          >
-                            <option value="">No specific appointment</option>
-                            {appointments.map(apt => (
-                              <option key={apt.id} value={apt.id}>
-                                {getPatientName(apt.patientId)} - {apt.appointmentDate ? new Date(apt.appointmentDate).toLocaleString() : ''}
-                              </option>
-                            ))}
-                          </Select>
+                    <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Contact Phone</span>
+                      <span className="text-xs font-semibold text-slate-800">
+                        {selectedPatientForDetail.phone || 'N/A'}
+                      </span>
+                    </div>
+
+                    <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Emergency Contact</span>
+                      <span className="text-xs font-semibold text-slate-800 truncate block">
+                        {selectedPatientForDetail.emergencyContact || 'None on file'}
+                      </span>
+                    </div>
+
+                    <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Emergency Phone</span>
+                      <span className="text-xs font-semibold text-slate-800">
+                        {selectedPatientForDetail.emergencyPhone || 'N/A'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Medical Alerts (Allergies & Current Medications) */}
+                  <div className="space-y-3">
+                    <div className="bg-rose-50 border border-rose-200 p-3.5 rounded-2xl flex items-start gap-3">
+                      <ShieldAlert className="w-5 h-5 text-rose-600 flex-shrink-0 mt-0.5" />
+                      <div>
+                        <div className="font-bold text-rose-900 text-xs uppercase tracking-wider">Allergies & Sensitivities</div>
+                        <div className="text-rose-800 font-medium mt-0.5">
+                          {selectedPatientForDetail.allergies || 'No known allergies reported.'}
                         </div>
                       </div>
                     </div>
 
-                    {/* Diagnosis */}
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">
-                        Diagnosis <span className="text-red-500">*</span>
-                      </label>
-                      <textarea
-                        value={formData.diagnosis}
-                        onChange={(e) => setFormData({...formData, diagnosis: e.target.value})}
-                        className="w-full p-3 border-2 border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-lg transition-all resize-none"
-                        rows="3"
-                        required
-                        placeholder="Enter patient diagnosis..."
-                      />
-                    </div>
-
-                    {/* Treatment */}
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">
-                        Treatment
-                      </label>
-                      <textarea
-                        value={formData.treatment}
-                        onChange={(e) => setFormData({...formData, treatment: e.target.value})}
-                        className="w-full p-3 border-2 border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-lg transition-all resize-none"
-                        rows="3"
-                        placeholder="Enter treatment plan..."
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      {/* Prescription */}
+                    <div className="bg-emerald-50 border border-emerald-200 p-3.5 rounded-2xl flex items-start gap-3">
+                      <Pill className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
                       <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                          Prescription
-                        </label>
-                        <textarea
-                          value={formData.prescription}
-                          onChange={(e) => setFormData({...formData, prescription: e.target.value})}
-                          className="w-full p-3 border-2 border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-lg transition-all resize-none"
-                          rows="2"
-                          placeholder="Enter prescription..."
-                        />
-                      </div>
-
-                      {/* Notes */}
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                          Notes
-                        </label>
-                        <textarea
-                          value={formData.notes}
-                          onChange={(e) => setFormData({...formData, notes: e.target.value})}
-                          className="w-full p-3 border-2 border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-lg transition-all resize-none"
-                          rows="2"
-                          placeholder="Additional notes..."
-                        />
+                        <div className="font-bold text-emerald-900 text-xs uppercase tracking-wider">Active Chronic Medications</div>
+                        <div className="text-emerald-800 font-medium mt-0.5">
+                          {selectedPatientForDetail.medications || 'No continuous daily medications documented.'}
+                        </div>
                       </div>
                     </div>
-                  </form>
+                  </div>
+
+                  {/* Clinical Records History for This Patient */}
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-base mb-3 flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-emerald-600" />
+                      Consultation History & Diagnoses
+                    </h3>
+
+                    {medicalRecords.filter(r => r.patientId === selectedPatientForDetail.id).length > 0 ? (
+                      <div className="space-y-3">
+                        {medicalRecords
+                          .filter(r => r.patientId === selectedPatientForDetail.id)
+                          .map(rec => (
+                            <div 
+                              key={rec.id}
+                              onClick={() => { setSelectedRecordForDetail(rec); }}
+                              className="p-4 bg-slate-50 hover:bg-emerald-50/50 rounded-2xl border border-slate-200/80 cursor-pointer transition-all space-y-1.5"
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-slate-800 text-sm">{rec.diagnosis}</span>
+                                <span className="text-xs text-slate-400">
+                                  {rec.recordDate ? new Date(rec.recordDate).toLocaleDateString() : 'Recent'}
+                                </span>
+                              </div>
+                              <p className="text-xs text-slate-600"><strong>Treatment:</strong> {rec.treatment || 'Standard management'}</p>
+                              {rec.prescription && (
+                                <p className="text-xs text-emerald-800"><strong>Rx:</strong> {rec.prescription}</p>
+                              )}
+                            </div>
+                          ))}
+                      </div>
+                    ) : (
+                      <div className="text-center py-6 bg-slate-50 rounded-2xl border border-slate-100 text-slate-500 text-xs">
+                        No previous medical records found for this patient.
+                      </div>
+                    )}
+                  </div>
                 </div>
 
-                {/* Modal Footer */}
-                <div className="border-t border-gray-200 p-6 bg-gray-50 flex gap-3 justify-end">
+                {/* Footer Actions */}
+                <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
                   <Button
-                    type="button"
                     variant="outline"
-                    onClick={() => { setShowCreateModal(false); resetForm(); }}
-                    className="px-6 border-2 border-gray-300 hover:bg-gray-100"
+                    onClick={() => setSelectedPatientForDetail(null)}
+                    className="border-slate-200 text-slate-600 text-xs"
                   >
-                    Cancel
+                    Close Profile
                   </Button>
+
                   <Button
-                    type="submit"
-                    onClick={handleCreateRecord}
-                    className="px-6 bg-gradient-to-r from-blue-500 to-green-500 hover:from-blue-600 hover:to-green-600 text-white shadow-lg hover:shadow-xl flex items-center gap-2"
+                    onClick={() => {
+                      setFormData({
+                        patientId: selectedPatientForDetail.id,
+                        appointmentId: '',
+                        diagnosis: '',
+                        treatment: '',
+                        prescription: '',
+                        notes: ''
+                      });
+                      setSelectedPatientForDetail(null);
+                      setShowCreateModal(true);
+                    }}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm"
                   >
-                    <Save className="w-4 h-4" />
-                    Create Record
+                    <Plus className="w-4 h-4" />
+                    New Record for {selectedPatientForDetail.name?.split(' ')[0]}
                   </Button>
                 </div>
               </motion.div>
@@ -942,160 +1436,371 @@ const DoctorDashboard = () => {
           )}
         </AnimatePresence>
 
-        {/* Edit Medical Record Modal */}
+        {/* MODAL 2: CLINICAL RECORD DETAILS (INFORMATIVE REPORT VIEW) */}
         <AnimatePresence>
-          {showEditModal && (
+          {selectedRecordForDetail && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
-              onClick={() => { setShowEditModal(false); resetForm(); }}
+              className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+              onClick={() => setSelectedRecordForDetail(null)}
             >
               <motion.div
-                initial={{ scale: 0.9, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.9, opacity: 0 }}
+                initial={{ scale: 0.95, y: 15 }}
+                animate={{ scale: 1, y: 0 }}
+                exit={{ scale: 0.95, y: 15 }}
+                className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col"
                 onClick={(e) => e.stopPropagation()}
-                className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
               >
-                {/* Modal Header */}
-                <div className="sticky top-0 bg-gradient-to-r from-blue-500 to-green-500 text-white p-6 rounded-t-2xl flex items-center justify-between shadow-lg">
-                  <div className="flex items-center gap-3">
-                    <Edit className="w-6 h-6" />
-                    <h2 className="text-2xl font-bold">Edit Medical Record</h2>
+                {/* Clinic Header */}
+                <div className="bg-slate-900 text-white p-6 relative">
+                  <button
+                    onClick={() => setSelectedRecordForDetail(null)}
+                    className="absolute top-5 right-5 p-2 rounded-full hover:bg-white/20 transition-colors"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+
+                  <div className="flex items-center gap-3 mb-2">
+                    <Heart className="w-6 h-6 text-emerald-400" />
+                    <span className="text-xs uppercase font-bold tracking-widest text-emerald-400">
+                      Official Clinical Consultation Note
+                    </span>
+                  </div>
+                  <h2 className="text-xl font-bold text-white">
+                    {selectedRecordForDetail.diagnosis}
+                  </h2>
+                  <p className="text-xs text-slate-300 mt-1">
+                    Patient: <span className="font-semibold text-white">{getPatientName(selectedRecordForDetail.patientId)}</span> • Record Date: {selectedRecordForDetail.recordDate ? new Date(selectedRecordForDetail.recordDate).toLocaleString() : 'N/A'}
+                  </p>
+                </div>
+
+                {/* Printable Note Body */}
+                <div className="p-6 overflow-y-auto space-y-5 flex-1 text-sm bg-white">
+                  {/* Diagnosis Card */}
+                  <div className="bg-emerald-50/60 p-4 rounded-2xl border border-emerald-100">
+                    <span className="text-xs font-bold text-emerald-900 uppercase tracking-wider block mb-1">
+                      Clinical Impression & Diagnosis
+                    </span>
+                    <p className="text-slate-800 font-semibold leading-relaxed">
+                      {selectedRecordForDetail.diagnosis}
+                    </p>
+                  </div>
+
+                  {/* Treatment Plan */}
+                  <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                    <span className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                      Treatment Plan & Recommendations
+                    </span>
+                    <p className="text-slate-700 leading-relaxed whitespace-pre-line">
+                      {selectedRecordForDetail.treatment || 'Standard clinical lifestyle modifications and surveillance.'}
+                    </p>
+                  </div>
+
+                  {/* Prescriptions */}
+                  <div className="bg-blue-50/60 p-4 rounded-2xl border border-blue-100">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Pill className="w-4 h-4 text-blue-600" />
+                      <span className="text-xs font-bold text-blue-900 uppercase tracking-wider">
+                        Prescription & Dosage Guidance (Rx)
+                      </span>
+                    </div>
+                    <p className="text-slate-800 font-mono text-xs bg-white p-3 rounded-xl border border-blue-200">
+                      {selectedRecordForDetail.prescription || 'No active pharmaceutical prescription issued.'}
+                    </p>
+                  </div>
+
+                  {/* Physician Notes */}
+                  {selectedRecordForDetail.notes && (
+                    <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                      <span className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                        Physician Confidential Clinical Notes
+                      </span>
+                      <p className="text-slate-600 text-xs leading-relaxed italic">
+                        "{selectedRecordForDetail.notes}"
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Footer */}
+                <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+                  <Button
+                    variant="outline"
+                    onClick={() => window.print()}
+                    className="border-slate-300 text-slate-700 text-xs flex items-center gap-1.5"
+                  >
+                    <Printer className="w-4 h-4" />
+                    Print Clinical Note
+                  </Button>
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        const rec = selectedRecordForDetail;
+                        setSelectedRecordForDetail(null);
+                        openEditModal(rec);
+                      }}
+                      className="text-xs text-blue-600 hover:bg-blue-50"
+                    >
+                      <Edit className="w-3.5 h-3.5 mr-1" />
+                      Edit Note
+                    </Button>
+                    <Button
+                      onClick={() => setSelectedRecordForDetail(null)}
+                      className="bg-slate-800 hover:bg-slate-900 text-white text-xs px-5"
+                    >
+                      Done
+                    </Button>
+                  </div>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* MODAL 3: CREATE MEDICAL RECORD */}
+        <AnimatePresence>
+          {showCreateModal && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+              onClick={() => { setShowCreateModal(false); resetForm(); }}
+            >
+              <motion.div
+                initial={{ scale: 0.95, y: 15 }}
+                animate={{ scale: 1, y: 0 }}
+                exit={{ scale: 0.95, y: 15 }}
+                className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white p-6 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-xl font-bold">New Clinical Record</h2>
+                    <p className="text-xs text-emerald-100 mt-0.5">Document patient consultation, treatment plan, and prescription.</p>
                   </div>
                   <button
-                    onClick={() => { setShowEditModal(false); resetForm(); }}
-                    className="hover:bg-white/20 p-2 rounded-full transition-colors"
+                    onClick={() => { setShowCreateModal(false); resetForm(); }}
+                    className="p-2 rounded-full hover:bg-white/20 transition-colors"
                   >
-                    <X className="w-6 h-6" />
+                    <X className="w-5 h-5" />
                   </button>
                 </div>
 
-                {/* Modal Body */}
-                <div className="p-6">
-                  <form className="space-y-6">
-                    <div className="grid grid-cols-1 gap-6">
-                      {/* Patient Selection */}
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                          <User className="w-4 h-4 inline mr-2" />
-                          Patient
-                        </label>
-                        <select
-                          value={formData.patientId}
-                          onChange={(e) => setFormData({...formData, patientId: e.target.value})}
-                          className="w-full p-3 border-2 border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-lg transition-all"
-                        >
-                          <option value="">Select Patient</option>
-                          {myPatients.map(patient => (
-                            <option key={patient.id} value={patient.id}>
-                              {patient.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      {/* Appointment Selection */}
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                          <Calendar className="w-4 h-4 inline mr-2" />
-                          Appointment
-                        </label>
-                        <select
-                          value={formData.appointmentId}
-                          onChange={(e) => setFormData({...formData, appointmentId: e.target.value})}
-                          className="w-full p-3 border-2 border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-lg transition-all"
-                        >
-                          <option value="">Select Appointment</option>
-                          {appointments.map(apt => (
-                            <option key={apt.id} value={apt.id}>
-                              {apt.patientName} - {apt.appointmentDate} {apt.appointmentTime}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      {/* Diagnosis */}
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                          <FileText className="w-4 h-4 inline mr-2" />
-                          Diagnosis
-                        </label>
-                        <textarea
-                          value={formData.diagnosis}
-                          onChange={(e) => setFormData({...formData, diagnosis: e.target.value})}
-                          className="w-full p-3 border-2 border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-lg transition-all resize-none"
-                          rows="3"
-                          placeholder="Enter diagnosis..."
-                        />
-                      </div>
-
-                      {/* Treatment */}
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                          Treatment Plan
-                        </label>
-                        <input
-                          type="text"
-                          value={formData.treatment}
-                          onChange={(e) => setFormData({...formData, treatment: e.target.value})}
-                          className="w-full p-3 border-2 border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-lg transition-all"
-                          placeholder="Treatment plan..."
-                        />
-                      </div>
-
-                      {/* Prescription */}
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                          Prescription
-                        </label>
-                        <input
-                          type="text"
-                          value={formData.prescription}
-                          onChange={(e) => setFormData({...formData, prescription: e.target.value})}
-                          className="w-full p-3 border-2 border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-lg transition-all"
-                          placeholder="Prescription details..."
-                        />
-                      </div>
-
-                      {/* Notes */}
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">
-                          Notes
-                        </label>
-                        <textarea
-                          value={formData.notes}
-                          onChange={(e) => setFormData({...formData, notes: e.target.value})}
-                          className="w-full p-3 border-2 border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-lg transition-all resize-none"
-                          rows="2"
-                          placeholder="Additional notes..."
-                        />
-                      </div>
+                <form onSubmit={handleCreateRecord} className="p-6 overflow-y-auto space-y-4 flex-1 text-sm">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                        Patient <span className="text-rose-500">*</span>
+                      </label>
+                      <Select
+                        value={formData.patientId}
+                        onChange={(e) => setFormData({ ...formData, patientId: e.target.value })}
+                        required
+                        className="rounded-xl border-slate-200 text-xs"
+                      >
+                        <option value="">Select Patient...</option>
+                        {myPatients.map(p => (
+                          <option key={p.id} value={p.id}>{p.name} (ID: {p.id})</option>
+                        ))}
+                      </Select>
                     </div>
-                  </form>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                        Linked Appointment <span className="text-slate-400 font-normal">(Optional)</span>
+                      </label>
+                      <Select
+                        value={formData.appointmentId}
+                        onChange={(e) => setFormData({ ...formData, appointmentId: e.target.value })}
+                        className="rounded-xl border-slate-200 text-xs"
+                      >
+                        <option value="">No specific appointment</option>
+                        {appointments.map(a => (
+                          <option key={a.id} value={a.id}>
+                            Visit #{a.id} - {getPatientName(a.patientId)} ({a.appointmentDate ? new Date(a.appointmentDate).toLocaleDateString() : ''})
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      Diagnosis / Clinical Finding <span className="text-rose-500">*</span>
+                    </label>
+                    <Input
+                      placeholder="e.g. Essential Hypertension Stage 1, Sinus Arrhythmia..."
+                      value={formData.diagnosis}
+                      onChange={(e) => setFormData({ ...formData, diagnosis: e.target.value })}
+                      required
+                      className="rounded-xl border-slate-200 text-xs font-medium"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      Treatment Plan & Clinical Protocol
+                    </label>
+                    <textarea
+                      placeholder="e.g. Low sodium diet, 30 min aerobic walk 4x/week, follow-up in 3 months..."
+                      value={formData.treatment}
+                      onChange={(e) => setFormData({ ...formData, treatment: e.target.value })}
+                      rows={2}
+                      className="w-full p-3 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-emerald-500 outline-none resize-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      Prescription & Dosage Guidance (Rx)
+                    </label>
+                    <textarea
+                      placeholder="e.g. Lisinopril 10mg PO once daily in morning; Omega-3 1g daily with food..."
+                      value={formData.prescription}
+                      onChange={(e) => setFormData({ ...formData, prescription: e.target.value })}
+                      rows={2}
+                      className="w-full p-3 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-emerald-500 outline-none font-mono resize-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      Confidential Clinical Notes
+                    </label>
+                    <textarea
+                      placeholder="Physician observation, lab values, response to previous treatment..."
+                      value={formData.notes}
+                      onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                      rows={2}
+                      className="w-full p-3 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-emerald-500 outline-none resize-none"
+                    />
+                  </div>
+
+                  <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => { setShowCreateModal(false); resetForm(); }}
+                      className="text-xs border-slate-200"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-5 shadow-sm"
+                    >
+                      <Save className="w-4 h-4 mr-1.5" />
+                      Save Record
+                    </Button>
+                  </div>
+                </form>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* MODAL 4: EDIT MEDICAL RECORD */}
+        <AnimatePresence>
+          {showEditModal && selectedRecord && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+              onClick={() => { setShowEditModal(false); resetForm(); }}
+            >
+              <motion.div
+                initial={{ scale: 0.95, y: 15 }}
+                animate={{ scale: 1, y: 0 }}
+                exit={{ scale: 0.95, y: 15 }}
+                className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="bg-slate-900 text-white p-6 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-xl font-bold">Edit Clinical Note</h2>
+                    <p className="text-xs text-slate-400 mt-0.5">Patient: {getPatientName(selectedRecord.patientId)}</p>
+                  </div>
+                  <button
+                    onClick={() => { setShowEditModal(false); resetForm(); }}
+                    className="p-2 rounded-full hover:bg-white/20 transition-colors"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
                 </div>
 
-                {/* Modal Footer */}
-                <div className="border-t border-gray-200 p-6 bg-gray-50 flex gap-3 justify-end">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => { setShowEditModal(false); resetForm(); }}
-                    className="px-6 border-2 border-gray-300 hover:bg-gray-100"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    onClick={handleEditRecord}
-                    className="px-6 bg-gradient-to-r from-blue-500 to-green-500 hover:from-blue-600 hover:to-green-600 text-white shadow-lg hover:shadow-xl flex items-center gap-2"
-                  >
-                    <Save className="w-4 h-4" />
-                    Update Record
-                  </Button>
-                </div>
+                <form onSubmit={handleEditRecord} className="p-6 overflow-y-auto space-y-4 flex-1 text-sm">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      Diagnosis
+                    </label>
+                    <Input
+                      value={formData.diagnosis}
+                      onChange={(e) => setFormData({ ...formData, diagnosis: e.target.value })}
+                      required
+                      className="rounded-xl border-slate-200 text-xs font-medium"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      Treatment Plan
+                    </label>
+                    <textarea
+                      value={formData.treatment}
+                      onChange={(e) => setFormData({ ...formData, treatment: e.target.value })}
+                      rows={2}
+                      className="w-full p-3 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-emerald-500 outline-none resize-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      Prescription
+                    </label>
+                    <textarea
+                      value={formData.prescription}
+                      onChange={(e) => setFormData({ ...formData, prescription: e.target.value })}
+                      rows={2}
+                      className="w-full p-3 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-emerald-500 outline-none font-mono resize-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      Physician Notes
+                    </label>
+                    <textarea
+                      value={formData.notes}
+                      onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                      rows={2}
+                      className="w-full p-3 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-emerald-500 outline-none resize-none"
+                    />
+                  </div>
+
+                  <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => { setShowEditModal(false); resetForm(); }}
+                      className="text-xs border-slate-200"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-5"
+                    >
+                      <Save className="w-4 h-4 mr-1.5" />
+                      Update Note
+                    </Button>
+                  </div>
+                </form>
               </motion.div>
             </motion.div>
           )}

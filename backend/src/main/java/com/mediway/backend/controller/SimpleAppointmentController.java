@@ -173,9 +173,33 @@ public class SimpleAppointmentController {
     public ResponseEntity<?> updateAppointment(@PathVariable Long id, @RequestBody Appointment appointmentDetails) {
         return appointmentRepository.findById(id)
                 .map(appointment -> {
-                    appointment.setAppointmentDate(appointmentDetails.getAppointmentDate());
-                    appointment.setStatus(appointmentDetails.getStatus());
-                    appointment.setNotes(appointmentDetails.getNotes());
+                    if (appointmentDetails.getAppointmentDate() != null) {
+                        appointment.setAppointmentDate(appointmentDetails.getAppointmentDate());
+                    }
+                    if (appointmentDetails.getStatus() != null) {
+                        appointment.setStatus(appointmentDetails.getStatus());
+                    }
+                    if (appointmentDetails.getNotes() != null) {
+                        appointment.setNotes(appointmentDetails.getNotes());
+                    }
+                    Appointment updated = appointmentRepository.save(appointment);
+                    return ResponseEntity.ok(appointmentToMap(updated));
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PutMapping("/{id}/status")
+    public ResponseEntity<?> updateAppointmentStatus(@PathVariable Long id, @RequestBody Map<String, String> statusUpdate) {
+        return appointmentRepository.findById(id)
+                .map(appointment -> {
+                    String statusStr = statusUpdate.get("status");
+                    if (statusStr != null) {
+                        try {
+                            appointment.setStatus(Appointment.Status.valueOf(statusStr.toUpperCase()));
+                        } catch (IllegalArgumentException e) {
+                            return ResponseEntity.badRequest().body(Map.of("error", "Invalid status value: " + statusStr));
+                        }
+                    }
                     Appointment updated = appointmentRepository.save(appointment);
                     return ResponseEntity.ok(appointmentToMap(updated));
                 })

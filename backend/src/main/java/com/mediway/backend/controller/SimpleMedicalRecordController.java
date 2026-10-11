@@ -39,29 +39,13 @@ public class SimpleMedicalRecordController {
     }
 
     @GetMapping("/patient/{patientId}")
-    public ResponseEntity<List<Map<String, Object>>> getPatientMedicalRecords(@PathVariable Long patientId) {
-        List<?> rawList = medicalRecordRepository.findByPatientIdOrderByRecordDateDesc(patientId);
-        // Convert to List<Map<String, Object>>
-        List<Map<String, Object>> result = new ArrayList<>();
-        for (Object obj : rawList) {
-            if (obj instanceof Map) {
-                result.add((Map<String, Object>) obj);
-            }
-        }
-        return ResponseEntity.ok(result);
+    public ResponseEntity<List<MedicalRecord>> getPatientMedicalRecords(@PathVariable Long patientId) {
+        return ResponseEntity.ok(medicalRecordRepository.findByPatientIdOrderByRecordDateDesc(patientId));
     }
 
     @GetMapping("/doctor/{doctorId}")
-    public ResponseEntity<List<Map<String, Object>>> getDoctorMedicalRecords(@PathVariable Long doctorId) {
-        List<?> rawList = medicalRecordRepository.findByDoctorIdOrderByRecordDateDesc(doctorId);
-        // Convert to List<Map<String, Object>>
-        List<Map<String, Object>> result = new ArrayList<>();
-        for (Object obj : rawList) {
-            if (obj instanceof Map) {
-                result.add((Map<String, Object>) obj);
-            }
-        }
-        return ResponseEntity.ok(result);
+    public ResponseEntity<List<MedicalRecord>> getDoctorMedicalRecords(@PathVariable Long doctorId) {
+        return ResponseEntity.ok(medicalRecordRepository.findByDoctorIdOrderByRecordDateDesc(doctorId));
     }
 
     @PostMapping
