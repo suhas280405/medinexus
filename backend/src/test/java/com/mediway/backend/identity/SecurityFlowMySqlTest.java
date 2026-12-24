@@ -3,6 +3,8 @@ package com.mediway.backend.identity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mediway.backend.DisposableMySqlGuard;
+import com.mediway.backend.audit.AuditEventRepository;
+import com.mediway.backend.clinical.MedicalRecordRevisionRepository;
 import com.mediway.backend.repository.AppointmentRepository;
 import com.mediway.backend.repository.DoctorRepository;
 import com.mediway.backend.repository.MedicalRecordRepository;
@@ -52,12 +54,16 @@ class SecurityFlowMySqlTest {
     @Autowired BookingIdempotencyRepository idempotencyKeys;
     @Autowired AppointmentSlotRepository slots;
     @Autowired DoctorAvailabilityRepository availabilities;
+    @Autowired MedicalRecordRevisionRepository recordRevisions;
+    @Autowired AuditEventRepository auditEvents;
 
     @BeforeEach
     void clearDisposableDatabase() {
         SecurityContextHolder.clearContext();
+        auditEvents.deleteAll();
         receipts.deleteAll();
         payments.deleteAll();
+        recordRevisions.deleteAll();
         records.deleteAll();
         idempotencyKeys.deleteAll();
         appointments.deleteAll();

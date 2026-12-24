@@ -3,6 +3,7 @@ package com.mediway.backend.clinical;
 import com.mediway.backend.clinical.MedicalRecordDtos.ClinicalRecordRequest;
 import com.mediway.backend.clinical.MedicalRecordDtos.MedicalRecordMutationResponse;
 import com.mediway.backend.clinical.MedicalRecordDtos.MedicalRecordResponse;
+import com.mediway.backend.clinical.MedicalRecordDtos.MedicalRecordRevisionResponse;
 import com.mediway.backend.security.AccessPolicy;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -56,9 +57,19 @@ public class MedicalRecordController {
         return service.listForDoctor(access.caller(auth), id);
     }
 
+    @GetMapping("/appointment/{appointmentId}")
+    public List<MedicalRecordResponse> appointment(@PathVariable Long appointmentId, Authentication auth) {
+        return service.listForAppointment(access.caller(auth), appointmentId);
+    }
+
     @GetMapping("/{id}")
     public MedicalRecordResponse one(@PathVariable Long id, Authentication auth) {
         return service.getOne(access.caller(auth), id);
+    }
+
+    @GetMapping("/{id}/history")
+    public List<MedicalRecordRevisionResponse> history(@PathVariable Long id, Authentication auth) {
+        return service.getHistory(access.caller(auth), id);
     }
 
     @PostMapping

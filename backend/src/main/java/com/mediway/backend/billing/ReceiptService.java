@@ -16,6 +16,7 @@ import com.itextpdf.layout.element.Table;
 import com.itextpdf.layout.properties.HorizontalAlignment;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
+import com.mediway.backend.audit.AuditService;
 import com.mediway.backend.billing.BillingDtos.ReceiptGenerationResponse;
 import com.mediway.backend.billing.BillingDtos.ReceiptResponse;
 import com.mediway.backend.entity.Appointment;
@@ -47,6 +48,7 @@ public class ReceiptService {
     private final UserRepository patients;
     private final AppointmentRepository appointments;
     private final DoctorRepository doctors;
+    private final AuditService audit;
     private final AccessPolicy access;
 
     public ReceiptService(
@@ -55,12 +57,14 @@ public class ReceiptService {
             UserRepository patients,
             AppointmentRepository appointments,
             DoctorRepository doctors,
+            AuditService audit,
             AccessPolicy access) {
         this.receipts = receipts;
         this.payments = payments;
         this.patients = patients;
         this.appointments = appointments;
         this.doctors = doctors;
+        this.audit = audit;
         this.access = access;
     }
 
@@ -69,19 +73,29 @@ public class ReceiptService {
         Optional<Receipt> existingOpt = receipts.findByPaymentId(paymentId);
         if (existingOpt.isPresent()) {
             Receipt existing = existingOpt.get();
-            access.require(existing.getUserId().equals(caller.profileId()));
+            access.require(access.admin(caller) || existing.getUserId().equals(caller.profileId()));
             return new ReceiptGenerationResponse(true, "Receipt already exists", ReceiptResponse.from(existing));
         }
 
         Payment payment = payments.findById(paymentId)
                 .orElseThrow(() -> new IllegalArgumentException("Payment not found"));
-        access.require(payment.getUserId().equals(caller.profileId()));
+        access.require(access.admin(caller) || payment.getUserId().equals(caller.profileId()));
 
         if (payment.getStatus() != Payment.Status.COMPLETED) {
             throw new IllegalArgumentException("Cannot generate receipt for non-completed payment");
         }
 
-        User user = patients.findById(caller.profileId())
+        ReceiptResponse response = ensureReceiptForCompletedPayment(caller, payment);
+        return new ReceiptGenerationResponse(true, "Receipt generated successfully", response);
+    }
+
+    @Transactional
+    public ReceiptResponse ensureReceiptForCompletedPayment(AccountPrincipal actor, Payment payment) {
+        Optional<Receipt> existingOpt = receipts.findByPaymentId(payment.getId());
+        if (existingOpt.isPresent()) {
+            return ReceiptResponse.from(existingOpt.get());
+        }
+        User user = patients.findById(payment.getUserId())
                 .orElseThrow(() -> new IllegalArgumentException("Related data not found"));
         Appointment appointment = appointments.findById(payment.getAppointmentId())
                 .orElseThrow(() -> new IllegalArgumentException("Related data not found"));
@@ -90,32 +104,46 @@ public class ReceiptService {
                 ? doctors.findById(appointment.getDoctorId()).map(Doctor::getName).orElse("Unknown Doctor")
                 : "Unknown Doctor";
 
+        Payment.ProviderMode mode = payment.getProviderMode() != null
+                ? payment.getProviderMode()
+                : Payment.ProviderMode.SIMULATED;
+        boolean confirmed = Boolean.TRUE.equals(payment.getProviderConfirmed());
+        String currency = payment.getCurrency() != null ? payment.getCurrency() : "USD";
+
         Receipt receipt = new Receipt();
-        receipt.setPaymentId(paymentId);
-        receipt.setUserId(caller.profileId());
+        receipt.setPaymentId(payment.getId());
+        receipt.setUserId(payment.getUserId());
         receipt.setAppointmentId(payment.getAppointmentId());
         receipt.setAmount(payment.getAmount());
+        receipt.setCurrency(currency);
+        receipt.setProviderMode(mode);
+        receipt.setProviderConfirmed(confirmed);
         receipt.setPaymentMethod(payment.getPaymentMethod());
         receipt.setTransactionId(payment.getTransactionId());
         receipt.setPatientName(user.getName());
         receipt.setPatientEmail(user.getEmail());
         receipt.setDoctorName(doctorName);
-        receipt.setServiceDescription("Medical Consultation - " + appointment.getStatus());
+        receipt.setServiceDescription(mode == Payment.ProviderMode.SIMULATED
+                ? "Medical Consultation - " + appointment.getStatus() + " (Development Simulation)"
+                : "Medical Consultation - " + appointment.getStatus());
 
         Receipt saved = receipts.save(receipt);
-        String qrData = String.format("MEDIWAY-RECEIPT:%s:$%.2f:%s",
-                saved.getReceiptNumber(), saved.getAmount().doubleValue(), user.getName());
+        String prefix = mode == Payment.ProviderMode.SIMULATED ? "MEDIWAY-SIM-RECEIPT" : "MEDIWAY-RECEIPT";
+        String qrData = String.format("%s:%s:%s %.2f:%s",
+                prefix, saved.getReceiptNumber(), currency, saved.getAmount().doubleValue(), user.getName());
         saved.setQrCode(qrData);
         saved = receipts.save(saved);
 
-        return new ReceiptGenerationResponse(true, "Receipt generated successfully", ReceiptResponse.from(saved));
+        audit.record(actor, "RECEIPT_GENERATED", "RECEIPT", saved.getId(), "SUCCESS",
+                "paymentId=" + payment.getId() + ",mode=" + mode + ",currency=" + currency);
+        return ReceiptResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
     public ReceiptResponse getReceiptByPayment(AccountPrincipal caller, Long paymentId) {
         Receipt receipt = receipts.findByPaymentId(paymentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        access.require(receipt.getUserId().equals(caller.profileId()));
+        access.require(access.admin(caller) || receipt.getUserId().equals(caller.profileId()));
         return ReceiptResponse.from(receipt);
     }
 
@@ -123,7 +151,7 @@ public class ReceiptService {
     public ReceiptResponse getReceiptByNumber(AccountPrincipal caller, String receiptNumber) {
         Receipt receipt = receipts.findByReceiptNumber(receiptNumber)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        access.require(receipt.getUserId().equals(caller.profileId()));
+        access.require(access.admin(caller) || receipt.getUserId().equals(caller.profileId()));
         return ReceiptResponse.from(receipt);
     }
 
@@ -134,13 +162,16 @@ public class ReceiptService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public byte[] downloadReceiptPdf(AccountPrincipal caller, String receiptNumber) {
         Receipt receipt = receipts.findByReceiptNumber(receiptNumber)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        access.require(receipt.getUserId().equals(caller.profileId()));
+        access.require(access.admin(caller) || receipt.getUserId().equals(caller.profileId()));
         try {
-            return renderPdf(receipt);
+            byte[] pdf = renderPdf(receipt);
+            audit.record(caller, "RECEIPT_DOWNLOADED", "RECEIPT", receipt.getId(), "SUCCESS",
+                    "paymentId=" + receipt.getPaymentId());
+            return pdf;
         } catch (IOException | WriterException e) {
             throw new IllegalStateException("Failed to generate receipt PDF", e);
         }
@@ -159,8 +190,18 @@ public class ReceiptService {
         document.add(new Paragraph("Medical Payment Receipt")
                 .setTextAlignment(TextAlignment.CENTER)
                 .setFontSize(14)
-                .setMarginBottom(20));
+                .setMarginBottom(12));
 
+        if (receipt.getProviderMode() == Payment.ProviderMode.SIMULATED
+                || !Boolean.TRUE.equals(receipt.getProviderConfirmed())) {
+            document.add(new Paragraph("DEVELOPMENT SIMULATION - NOT A PROVIDER-CONFIRMED PAYMENT")
+                    .setTextAlignment(TextAlignment.CENTER)
+                    .setFontSize(10)
+                    .setBold()
+                    .setMarginBottom(12));
+        }
+
+        String currency = receipt.getCurrency() != null ? receipt.getCurrency() : "USD";
         Table table = new Table(UnitValue.createPercentArray(new float[]{3, 7}));
         table.setWidth(UnitValue.createPercentValue(100));
         addTableRow(table, "Receipt Number:", receipt.getReceiptNumber());
@@ -169,7 +210,8 @@ public class ReceiptService {
         addTableRow(table, "Patient Email:", receipt.getPatientEmail());
         addTableRow(table, "Doctor:", receipt.getDoctorName());
         addTableRow(table, "Service:", receipt.getServiceDescription());
-        addTableRow(table, "Amount:", "$" + receipt.getAmount());
+        addTableRow(table, "Amount:", currency + " " + receipt.getAmount());
+        addTableRow(table, "Payment Mode:", receipt.getProviderMode() != null ? receipt.getProviderMode().name() : "SIMULATED");
         addTableRow(table, "Payment Method:", receipt.getPaymentMethod());
         addTableRow(table, "Transaction ID:", receipt.getTransactionId());
         document.add(table);
@@ -198,15 +240,16 @@ public class ReceiptService {
         return baos.toByteArray();
     }
 
-    private void addTableRow(Table table, String key, String value) {
-        table.addCell(new Cell().add(new Paragraph(key).setBold()));
+    private void addTableRow(Table table, String label, String value) {
+        table.addCell(new Cell().add(new Paragraph(label).setBold()));
         table.addCell(new Cell().add(new Paragraph(value != null ? value : "N/A")));
     }
 
-    private byte[] generateQrCodeImage(String text) throws WriterException, IOException {
-        BitMatrix bitMatrix = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 200, 200);
-        ByteArrayOutputStream png = new ByteArrayOutputStream();
-        MatrixToImageWriter.writeToStream(bitMatrix, "PNG", png);
-        return png.toByteArray();
+    private byte[] generateQrCodeImage(String data) throws WriterException, IOException {
+        QRCodeWriter qrCodeWriter = new QRCodeWriter();
+        BitMatrix bitMatrix = qrCodeWriter.encode(data, BarcodeFormat.QR_CODE, 200, 200);
+        ByteArrayOutputStream pngOutputStream = new ByteArrayOutputStream();
+        MatrixToImageWriter.writeToStream(bitMatrix, "PNG", pngOutputStream);
+        return pngOutputStream.toByteArray();
     }
 }

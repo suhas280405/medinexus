@@ -13,7 +13,18 @@ public final class MedicalRecordDtos {
             @Size(max = 5000) String diagnosis,
             @Size(max = 5000) String treatment,
             @Size(max = 5000) String prescription,
-            @Size(max = 5000) String notes) { }
+            @Size(max = 5000) String notes,
+            @Size(max = 500) String correctionReason) {
+        public ClinicalRecordRequest(
+                Long patientId,
+                Long appointmentId,
+                String diagnosis,
+                String treatment,
+                String prescription,
+                String notes) {
+            this(patientId, appointmentId, diagnosis, treatment, prescription, notes, null);
+        }
+    }
 
     public record MedicalRecordResponse(
             Long id,
@@ -24,7 +35,12 @@ public final class MedicalRecordDtos {
             String treatment,
             String prescription,
             String notes,
-            LocalDateTime recordDate) {
+            LocalDateTime recordDate,
+            Integer currentRevision,
+            LocalDateTime updatedAt,
+            Long lastCorrectedByDoctorId,
+            String correctionReason,
+            boolean voided) {
         public static MedicalRecordResponse from(MedicalRecord record) {
             return new MedicalRecordResponse(
                     record.getId(),
@@ -35,7 +51,40 @@ public final class MedicalRecordDtos {
                     record.getTreatment(),
                     record.getPrescription(),
                     record.getNotes(),
-                    record.getRecordDate());
+                    record.getRecordDate(),
+                    record.getCurrentRevision() != null ? record.getCurrentRevision() : 1,
+                    record.getUpdatedAt(),
+                    record.getLastCorrectedByDoctorId(),
+                    record.getCorrectionReason(),
+                    Boolean.TRUE.equals(record.getVoided()));
+        }
+    }
+
+    public record MedicalRecordRevisionResponse(
+            Long id,
+            Long medicalRecordId,
+            Integer revisionNumber,
+            MedicalRecordRevision.Action action,
+            String diagnosis,
+            String treatment,
+            String prescription,
+            String notes,
+            Long authorDoctorId,
+            String correctionReason,
+            LocalDateTime createdAt) {
+        public static MedicalRecordRevisionResponse from(MedicalRecordRevision revision) {
+            return new MedicalRecordRevisionResponse(
+                    revision.getId(),
+                    revision.getMedicalRecordId(),
+                    revision.getRevisionNumber(),
+                    revision.getAction(),
+                    revision.getDiagnosis(),
+                    revision.getTreatment(),
+                    revision.getPrescription(),
+                    revision.getNotes(),
+                    revision.getAuthorDoctorId(),
+                    revision.getCorrectionReason(),
+                    revision.getCreatedAt());
         }
     }
 

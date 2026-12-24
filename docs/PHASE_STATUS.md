@@ -45,14 +45,27 @@ Status vocabulary: **Implemented** = code is present. **Locally verified** = the
   - Live interactive browser click-through of `BookAppointment.jsx`, reschedule modal in `Appointments.jsx`, and schedule manager in `DoctorDashboard.jsx` against running MySQL + backend was not executed in this session (verified via Vite lint/build and backend HTTP concurrency tests).
   - Hosted GitHub Actions CI run and baseline upgrade against a populated pre-existing non-test `mediway_dev2` schema were not run in this session.
 
-## Phase 5 — next
+## Phase 5 — complete one clinical and billing workflow
+
+**Status: implemented and locally verified for the scenarios below.**
+
+- **Clinical linkage & immutable correction history:** Added Flyway [V4__phase5_clinical_audit_and_billing_reconciliation.sql](../backend/src/main/resources/db/migration/V4__phase5_clinical_audit_and_billing_reconciliation.sql), [MedicalRecordRevision](../backend/src/main/java/com/mediway/backend/clinical/MedicalRecordRevision.java), and [MedicalRecordRevisionRepository](../backend/src/main/java/com/mediway/backend/clinical/MedicalRecordRevisionRepository.java). Updated [MedicalRecordService](../backend/src/main/java/com/mediway/backend/clinical/MedicalRecordService.java) and [MedicalRecordController](../backend/src/main/java/com/mediway/backend/clinical/MedicalRecordController.java) so records link to patient, doctor, and non-cancelled appointments (`/medical-records/appointment/{appointmentId}`), every create/correction/soft-void appends an immutable snapshot revision (`CREATED`, `CORRECTED`, `VOIDED` via `GET /medical-records/{id}/history`) instead of silently overwriting or deleting history, and prescriptions remain plain/structured text.
+- **Non-clinical operational audit trail:** Added `audit_events`, [AuditEvent](../backend/src/main/java/com/mediway/backend/audit/AuditEvent.java), [AuditService](../backend/src/main/java/com/mediway/backend/audit/AuditService.java), and admin-only [AuditController](../backend/src/main/java/com/mediway/backend/audit/AuditController.java) (`/api/v1/admin/audit-events`), logging sensitive clinical and billing events with non-clinical metadata only (no diagnosis/prescription text, credentials, or tokens).
+- **Server-priced decimal currency, strict simulation gating & provider reconciliation:** Added `Payment.currency` (`USD`), `providerMode` (`SIMULATED` vs `PAYPAL_SANDBOX`), `providerConfirmed`, `reconciliationStatus`, and `uk_payments_completed_appointment` in [Payment](../backend/src/main/java/com/mediway/backend/entity/Payment.java) and [Receipt](../backend/src/main/java/com/mediway/backend/entity/Receipt.java). Extracted [PaymentGateway](../backend/src/main/java/com/mediway/backend/billing/PaymentGateway.java) / [PayPalSandboxGateway](../backend/src/main/java/com/mediway/backend/billing/PayPalSandboxGateway.java), [BillingIntegrationException](../backend/src/main/java/com/mediway/backend/billing/BillingIntegrationException.java) (`502 Bad Gateway`), and [BillingTransactionCoordinator](../backend/src/main/java/com/mediway/backend/billing/BillingTransactionCoordinator.java) so remote provider execution runs outside local DB transactions, integration failures never fall back to fake simulated success, deployed profiles (`prod`/`production`/`staging`/`deployed`) disable simulation, duplicate `execute` / `execute-token` callbacks remain idempotent, and `PROVIDER_CAPTURED_LOCAL_PENDING` payments reconcile via `POST /api/v1/payments/{id}/reconcile` and `/api/v1/admin/payments/reconcile` without recharging the provider. Visibly flagged simulated receipts in PDF generation ([ReceiptService](../backend/src/main/java/com/mediway/backend/billing/ReceiptService.java)) and updated [Payments.jsx](../frontend/src/pages/Payments.jsx), [PaymentSuccess.jsx](../frontend/src/pages/PaymentSuccess.jsx), and [DoctorDashboard.jsx](../frontend/src/pages/DoctorDashboard.jsx).
+- **Local evidence recorded 2026-12-25:**
+  - `mvnw.cmd -Pmysql-test clean verify`: **509 tests run, 0 failures, 0 errors, 0 skips** (`BUILD SUCCESS`, JAR repackaged, MySQL 8.0.40, Java 21 targeting Java 17). Includes Flyway `V1`–`V4` + `ddl-auto=validate`, [Phase5WorkflowUnitTest](../backend/src/test/java/com/mediway/backend/billing/Phase5WorkflowUnitTest.java) (`3/3`), and [Phase5WorkflowMySqlTest](../backend/src/test/java/com/mediway/backend/billing/Phase5WorkflowMySqlTest.java) (`1/1` full workflow test over MySQL).
+  - `npm run lint` and `npm run build` (frontend): passed (`exit code 0`, 3,760 modules built, existing chunk-size warning remains).
+- **Pending / caveats:**
+  - Live PayPal Sandbox credential checkout was not executed against PayPal servers (`PayPalSandboxGateway` behavior is verified via mocked gateway failure/reconciliation unit tests + MySQL simulation/reconciliation tests).
+  - Hosted GitHub Actions CI run and live interactive browser walkthrough were not executed in this session.
+
+## Phase 6 — next
 
 **Status: not yet implemented.**
 
-- [ ] Link clinical records reliably to consultation workflows and preserve audit/correction history rather than silent overwrites.
-- [ ] Add structured operational auditing without exposing clinical contents or credentials in logs.
-- [ ] Enforce server-side consultation charge/currency rules cleanly across consultation + sandbox payment reconciliation, separating simulated checkout strictly from deployed behavior.
-- [ ] Harden payment execution idempotency and retry/reconciliation paths for provider success + local receipt consistency.
+- [ ] Standardize loading, empty, error, validation, and conflict states and review mobile/keyboard accessibility.
+- [ ] Consolidate API client usage and split large dashboard bundles / lazy-load heavy routes.
+- [ ] Add a focused E2E workflow suite and resume-ready setup/demo/ADR documentation.
 
 ## Later phases
 

@@ -57,6 +57,11 @@ public class BillingController {
         return billing.executePaymentByToken(access.caller(auth), request);
     }
 
+    @PostMapping({"/payments/{paymentId}/reconcile", "/api/v1/payments/{paymentId}/reconcile"})
+    public PaymentActionResponse reconcilePayment(@PathVariable Long paymentId, Authentication auth) {
+        return billing.reconcilePayment(access.caller(auth), paymentId);
+    }
+
     @PostMapping({"/paypal/cancel", "/payments/cancel", "/api/v1/payments/cancel"})
     public PaymentActionResponse cancelPayment(
             @Valid @RequestBody CancelPaymentRequest request,

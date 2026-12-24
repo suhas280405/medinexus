@@ -1,8 +1,13 @@
 package com.mediway.backend;
 
+import com.mediway.backend.audit.AuditService;
 import com.mediway.backend.billing.BillingDtos.CreatePaymentRequest;
 import com.mediway.backend.billing.BillingService;
+import com.mediway.backend.billing.BillingTransactionCoordinator;
+import com.mediway.backend.billing.PaymentGateway;
+import com.mediway.backend.billing.ReceiptService;
 import com.mediway.backend.clinical.MedicalRecordDtos.ClinicalRecordRequest;
+import com.mediway.backend.clinical.MedicalRecordRevisionRepository;
 import com.mediway.backend.clinical.MedicalRecordService;
 import com.mediway.backend.entity.Appointment;
 import com.mediway.backend.entity.Doctor;
@@ -17,6 +22,7 @@ import com.mediway.backend.repository.AppointmentRepository;
 import com.mediway.backend.repository.DoctorRepository;
 import com.mediway.backend.repository.MedicalRecordRepository;
 import com.mediway.backend.repository.PaymentRepository;
+import com.mediway.backend.repository.ReceiptRepository;
 import com.mediway.backend.repository.UserRepository;
 import com.mediway.backend.scheduling.AppointmentDtos.BookAppointmentRequest;
 import com.mediway.backend.scheduling.AppointmentDtos.UpdateAppointmentStatusRequest;
@@ -140,8 +146,14 @@ class Phase3ModularServicesTest {
     void billingServiceEnforcesOwnershipAndServerSideConsultationFee() {
         PaymentRepository payments = mock(PaymentRepository.class);
         AppointmentRepository appointments = mock(AppointmentRepository.class);
+        ReceiptRepository receiptRepo = mock(ReceiptRepository.class);
         AccessPolicy access = new AccessPolicy(appointments);
-        BillingService service = new BillingService(payments, appointments, access);
+        AuditService audit = mock(AuditService.class);
+        ReceiptService receipts = mock(ReceiptService.class);
+        BillingTransactionCoordinator coordinator = new BillingTransactionCoordinator(
+                payments, appointments, receipts, audit, access);
+        BillingService service = new BillingService(
+                payments, receiptRepo, mock(PaymentGateway.class), coordinator, null, access);
 
         Appointment appt = new Appointment(10L, 20L, LocalDateTime.now().plusDays(1), "Consult");
         appt.setId(7L);
@@ -153,6 +165,11 @@ class Phase3ModularServicesTest {
             }
             return p;
         });
+        when(payments.findByIdForUpdate(55L)).thenAnswer(i -> {
+            Payment p = new Payment(10L, 7L, new BigDecimal("500.00"), "PAYPAL");
+            p.setId(55L);
+            return Optional.of(p);
+        });
 
         AccountPrincipal otherPatient = new AccountPrincipal(2L, "other@example.org", "hash", Account.Role.PATIENT, 11L);
         assertThrows(AccessDeniedException.class,
@@ -163,15 +180,18 @@ class Phase3ModularServicesTest {
         assertTrue(action.success());
         assertEquals(55L, action.paymentId());
         verify(payments, atLeastOnce()).save(argThat(p ->
-                new BigDecimal("500.00").compareTo(p.getAmount()) == 0));
+                new BigDecimal("500.00").compareTo(p.getAmount()) == 0
+                        && "USD".equals(p.getCurrency())));
     }
 
     @Test
     void medicalRecordServiceDerivesAuthorFromPrincipalAndEnforcesAuthorEdit() {
         MedicalRecordRepository records = mock(MedicalRecordRepository.class);
+        MedicalRecordRevisionRepository revisions = mock(MedicalRecordRevisionRepository.class);
         AppointmentRepository appointments = mock(AppointmentRepository.class);
         AccessPolicy access = new AccessPolicy(appointments);
-        MedicalRecordService service = new MedicalRecordService(records, access);
+        MedicalRecordService service = new MedicalRecordService(
+                records, revisions, mock(AuditService.class), access);
 
         AccountPrincipal doc1 = new AccountPrincipal(3L, "d1@example.org", "hash", Account.Role.DOCTOR, 20L);
         AccountPrincipal doc2 = new AccountPrincipal(4L, "d2@example.org", "hash", Account.Role.DOCTOR, 21L);

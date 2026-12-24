@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { DollarSign, CheckCircle, Receipt, Search } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
@@ -334,12 +334,21 @@ const Payments = () => {
                           {new Date(receipt.issueDate).toLocaleDateString()}
                         </p>
                       </div>
-                      <Badge className="bg-green-100 text-green-800">Receipt</Badge>
+                      <div className="flex flex-col items-end gap-1">
+                        <Badge className="bg-green-100 text-green-800">Receipt</Badge>
+                        {receipt.simulated && (
+                          <Badge className="bg-amber-100 text-amber-800 text-[10px]">
+                            Simulated (Dev)
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                     <div className="space-y-1 mb-3">
                       <p className="text-sm"><strong>Service:</strong> {receipt.serviceDescription}</p>
                       <p className="text-sm"><strong>Doctor:</strong> {receipt.doctorName}</p>
-                      <p className="text-lg font-bold text-green-600">${receipt.amount.toFixed(2)}</p>
+                      <p className="text-lg font-bold text-green-600">
+                        {receipt.currency || 'USD'} {Number(receipt.amount || 0).toFixed(2)}
+                      </p>
                     </div>
                     <Button
                       size="sm"
@@ -386,8 +395,17 @@ const Payments = () => {
                   <div className="flex justify-between items-start">
                     <div className="flex-1">
                       <h3 className="text-lg font-semibold">{payment.description || 'Medical Service Payment'}</h3>
-                      <div className="flex items-center gap-2 mt-2 mb-2">
+                      <div className="flex items-center gap-2 mt-2 mb-2 flex-wrap">
                         {getStatusBadge(payment.status)}
+                        {payment.simulated ? (
+                          <Badge className="bg-amber-100 text-amber-800">
+                            Development Simulation (Not Provider Confirmed)
+                          </Badge>
+                        ) : payment.providerConfirmed ? (
+                          <Badge className="bg-emerald-100 text-emerald-800">
+                            PayPal Sandbox Confirmed
+                          </Badge>
+                        ) : null}
                       </div>
                       <p className="text-sm text-gray-500">
                         {payment.paymentDate ? new Date(payment.paymentDate).toLocaleString() : 'Date not available'}
@@ -400,8 +418,26 @@ const Payments = () => {
                     </div>
                     <div className="flex flex-col items-end">
                       <p className="text-2xl font-bold text-green-600">
-                        ${payment.amount.toFixed(2)}
+                        {payment.currency || 'USD'} {Number(payment.amount || 0).toFixed(2)}
                       </p>
+                      {payment.reconciliationStatus === 'PROVIDER_CAPTURED_LOCAL_PENDING' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={async () => {
+                            try {
+                              await api.post(`/payments/${payment.id}/reconcile`, {});
+                              await fetchPayments();
+                              await fetchReceipts();
+                            } catch (e) {
+                              alert(e.response?.data?.message || 'Reconciliation failed');
+                            }
+                          }}
+                          className="mt-2 text-amber-700 border-amber-300 hover:bg-amber-50"
+                        >
+                          Reconcile Payment & Receipt
+                        </Button>
+                      )}
                       {payment.status === 'COMPLETED' && (
                         <div className="flex gap-2 mt-3">
                           <Button

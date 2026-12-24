@@ -51,9 +51,22 @@ public class Receipt {
     @Column(name = "qr_code", length = 200)
     private String qrCode;
 
+    @Column(nullable = false, length = 3)
+    private String currency = "USD";
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "provider_mode", nullable = false)
+    private Payment.ProviderMode providerMode = Payment.ProviderMode.SIMULATED;
+
+    @Column(name = "provider_confirmed", nullable = false)
+    private Boolean providerConfirmed = false;
+
     // Default constructor
     public Receipt() {
         this.issueDate = LocalDateTime.now();
+        this.currency = "USD";
+        this.providerMode = Payment.ProviderMode.SIMULATED;
+        this.providerConfirmed = false;
     }
 
     // Constructor with parameters
@@ -118,6 +131,15 @@ public class Receipt {
     public String getQrCode() { return qrCode; }
     public void setQrCode(String qrCode) { this.qrCode = qrCode; }
 
+    public String getCurrency() { return currency; }
+    public void setCurrency(String currency) { this.currency = currency; }
+
+    public Payment.ProviderMode getProviderMode() { return providerMode; }
+    public void setProviderMode(Payment.ProviderMode providerMode) { this.providerMode = providerMode; }
+
+    public Boolean getProviderConfirmed() { return providerConfirmed; }
+    public void setProviderConfirmed(Boolean providerConfirmed) { this.providerConfirmed = providerConfirmed; }
+
     @PrePersist
     protected void onCreate() {
         if (issueDate == null) {
@@ -125,6 +147,15 @@ public class Receipt {
         }
         if (receiptNumber == null) {
             generateReceiptNumber();
+        }
+        if (currency == null || currency.isBlank()) {
+            currency = "USD";
+        }
+        if (providerMode == null) {
+            providerMode = Payment.ProviderMode.SIMULATED;
+        }
+        if (providerConfirmed == null) {
+            providerConfirmed = false;
         }
     }
 

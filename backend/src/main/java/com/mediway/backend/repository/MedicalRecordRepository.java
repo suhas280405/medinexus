@@ -13,15 +13,27 @@ public interface MedicalRecordRepository extends JpaRepository<MedicalRecord, Lo
 
     List<MedicalRecord> findByPatientIdOrderByRecordDateDesc(Long patientId);
 
+    List<MedicalRecord> findByPatientIdAndVoidedFalseOrderByRecordDateDesc(Long patientId);
+
     List<MedicalRecord> findByDoctorIdOrderByRecordDateDesc(Long doctorId);
+
+    List<MedicalRecord> findByDoctorIdAndVoidedFalseOrderByRecordDateDesc(Long doctorId);
 
     Page<MedicalRecord> findAllByOrderByRecordDateDesc(Pageable pageable);
 
+    Page<MedicalRecord> findByVoidedFalseOrderByRecordDateDesc(Pageable pageable);
+
     Page<MedicalRecord> findByPatientIdOrderByRecordDateDesc(Long patientId, Pageable pageable);
 
+    Page<MedicalRecord> findByPatientIdAndVoidedFalseOrderByRecordDateDesc(Long patientId, Pageable pageable);
+
     Page<MedicalRecord> findByDoctorIdOrderByRecordDateDesc(Long doctorId, Pageable pageable);
+
+    Page<MedicalRecord> findByDoctorIdAndVoidedFalseOrderByRecordDateDesc(Long doctorId, Pageable pageable);
 
     List<MedicalRecord> findByPatientIdAndDoctorIdOrderByRecordDateDesc(Long patientId, Long doctorId);
 
     List<MedicalRecord> findByAppointmentId(Long appointmentId);
+
+    List<MedicalRecord> findByAppointmentIdAndVoidedFalseOrderByRecordDateDesc(Long appointmentId);
 }

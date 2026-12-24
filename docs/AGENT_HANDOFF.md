@@ -34,4 +34,4 @@ The root [README](../readme.md) is the local setup entry point. [Phase 1 notes](
 
 ## Immediate next step
 
-Phase 5: complete clinical workflow & audit/correction history plus server-priced billing/reconciliation hardening. Phase 4 (doctor availability, discrete clinic-timezone slots, atomic slot reservation in MySQL, safe cancellation slot release, atomic rescheduling, scoped idempotency, `409 Conflict` handling, UI slot selection/rescheduling, and real MySQL concurrency tests) and Phase 3 (modular packages, `/api/v1`, OpenAPI, Flyway `V1`–`V3`) are implemented and locally verified. See [PHASE_STATUS.md](PHASE_STATUS.md).
+Phase 6: frontend UX/accessibility/code-splitting polish, E2E workflow suite, and resume-release deployment & documentation. Phases 3–5 (modular monolith, Flyway `V1`–`V4`, atomic slot scheduling, immutable clinical correction history, non-clinical audit trail, server-priced currency billing, and provider/receipt reconciliation) are implemented and locally verified. See [PHASE_STATUS.md](PHASE_STATUS.md).

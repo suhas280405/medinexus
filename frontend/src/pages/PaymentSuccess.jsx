@@ -47,7 +47,12 @@ function PaymentSuccess() {
           setPaymentData({
             paymentId: response.data.paymentId,
             appointmentId: response.data.appointmentId,
-            message: response.data.message
+            message: response.data.message,
+            amount: response.data.amount,
+            currency: response.data.currency || 'USD',
+            status: response.data.status || 'COMPLETED',
+            simulated: response.data.simulated,
+            receiptNumber: response.data.receiptNumber
           });
           setStatus('success');
         } else {
@@ -150,10 +155,17 @@ function PaymentSuccess() {
                   {paymentData.status}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Method:</span>
-                <span className="font-semibold">{paymentData.paymentMethod}</span>
-              </div>
+              {paymentData.receiptNumber && (
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Receipt:</span>
+                  <span className="font-mono text-xs">{paymentData.receiptNumber}</span>
+                </div>
+              )}
+              {paymentData.simulated && (
+                <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded text-xs text-amber-800">
+                  Development Simulation — Not a provider-confirmed payment.
+                </div>
+              )}
             </div>
           </div>
         )}

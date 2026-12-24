@@ -83,7 +83,8 @@ const DoctorDashboard = () => {
     diagnosis: '',
     treatment: '',
     prescription: '',
-    notes: ''
+    notes: '',
+    correctionReason: ''
   });
 
   const fetchDashboardData = useCallback(async () => {
@@ -259,7 +260,8 @@ const DoctorDashboard = () => {
         diagnosis: formData.diagnosis,
         treatment: formData.treatment,
         prescription: formData.prescription,
-        notes: formData.notes
+        notes: formData.notes,
+        correctionReason: formData.correctionReason || null
       };
       await api.put(`/medical-records/${selectedRecord.id}`, payload);
       showToast('Medical record updated successfully!');
@@ -1823,6 +1825,18 @@ const DoctorDashboard = () => {
                       onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                       rows={2}
                       className="w-full p-3 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-emerald-500 outline-none resize-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      Correction Reason (audit history)
+                    </label>
+                    <Input
+                      value={formData.correctionReason}
+                      onChange={(e) => setFormData({ ...formData, correctionReason: e.target.value })}
+                      placeholder="e.g., Updated after diagnostic review"
+                      className="text-xs"
                     />
                   </div>
 

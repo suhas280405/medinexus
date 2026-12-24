@@ -35,9 +35,27 @@ public class MedicalRecord {
     @Column(name = "record_date")
     private LocalDateTime recordDate;
 
+    @Column(name = "current_revision", nullable = false)
+    private Integer currentRevision = 1;
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    @Column(name = "last_corrected_by_doctor_id")
+    private Long lastCorrectedByDoctorId;
+
+    @Column(name = "correction_reason", length = 500)
+    private String correctionReason;
+
+    @Column(nullable = false)
+    private Boolean voided = false;
+
     // Default constructor
     public MedicalRecord() {
         this.recordDate = LocalDateTime.now();
+        this.updatedAt = this.recordDate;
+        this.currentRevision = 1;
+        this.voided = false;
     }
 
     // Constructor with parameters
@@ -80,10 +98,39 @@ public class MedicalRecord {
     public LocalDateTime getRecordDate() { return recordDate; }
     public void setRecordDate(LocalDateTime recordDate) { this.recordDate = recordDate; }
 
+    public Integer getCurrentRevision() { return currentRevision; }
+    public void setCurrentRevision(Integer currentRevision) { this.currentRevision = currentRevision; }
+
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+
+    public Long getLastCorrectedByDoctorId() { return lastCorrectedByDoctorId; }
+    public void setLastCorrectedByDoctorId(Long lastCorrectedByDoctorId) { this.lastCorrectedByDoctorId = lastCorrectedByDoctorId; }
+
+    public String getCorrectionReason() { return correctionReason; }
+    public void setCorrectionReason(String correctionReason) { this.correctionReason = correctionReason; }
+
+    public Boolean getVoided() { return voided; }
+    public void setVoided(Boolean voided) { this.voided = voided; }
+
     @PrePersist
     protected void onCreate() {
         if (recordDate == null) {
             recordDate = LocalDateTime.now();
         }
+        if (updatedAt == null) {
+            updatedAt = recordDate;
+        }
+        if (currentRevision == null) {
+            currentRevision = 1;
+        }
+        if (voided == null) {
+            voided = false;
+        }
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
     }
 }

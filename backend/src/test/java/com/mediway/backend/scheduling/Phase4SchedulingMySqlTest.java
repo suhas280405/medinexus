@@ -3,6 +3,8 @@ package com.mediway.backend.scheduling;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mediway.backend.DisposableMySqlGuard;
+import com.mediway.backend.audit.AuditEventRepository;
+import com.mediway.backend.clinical.MedicalRecordRevisionRepository;
 import com.mediway.backend.entity.Appointment;
 import com.mediway.backend.identity.Account;
 import com.mediway.backend.identity.AccountRepository;
@@ -64,11 +66,15 @@ class Phase4SchedulingMySqlTest {
     @Autowired AppointmentSlotRepository slots;
     @Autowired DoctorAvailabilityRepository availabilities;
     @Autowired BookingIdempotencyRepository idempotencyKeys;
+    @Autowired MedicalRecordRevisionRepository recordRevisions;
+    @Autowired AuditEventRepository auditEvents;
 
     @BeforeEach
     void cleanDisposableDatabase() {
+        auditEvents.deleteAll();
         receipts.deleteAll();
         payments.deleteAll();
+        recordRevisions.deleteAll();
         records.deleteAll();
         idempotencyKeys.deleteAll();
         appointments.deleteAll();

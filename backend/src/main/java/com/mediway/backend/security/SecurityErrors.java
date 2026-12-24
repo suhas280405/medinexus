@@ -1,5 +1,6 @@
 package com.mediway.backend.security;
 
+import com.mediway.backend.billing.BillingIntegrationException;
 import com.mediway.backend.scheduling.SchedulingConflictException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -47,6 +48,16 @@ public class SecurityErrors {
             body.put("availableSlots", e.getAvailableSlots());
         }
         return ResponseEntity.status(409).body(body);
+    }
+
+    @ExceptionHandler(BillingIntegrationException.class)
+    public ResponseEntity<Map<String, Object>> billingProviderError(BillingIntegrationException e) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", 502);
+        body.put("error", "Payment Provider Unavailable");
+        body.put("message", e.getMessage());
+        body.put("reasonCode", e.getReasonCode());
+        return ResponseEntity.status(502).body(body);
     }
 
     @ExceptionHandler(ResponseStatusException.class)
