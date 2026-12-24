@@ -34,4 +34,4 @@ The root [README](../readme.md) is the local setup entry point. [Phase 1 notes](
 
 ## Immediate next step
 
-Phase 4: make appointment scheduling correct under concurrency (doctor availability/slots, atomic slot reservation in MySQL, cancellation/rescheduling invariants, idempotency, and real MySQL concurrency tests). Phase 3 modularization (`identity`, `scheduling`, `clinical`, `billing`, `reporting`), DTOs/services, `/api/v1`, OpenAPI, and Flyway migrations (`V1`/`V2` + `ddl-auto=validate`) are implemented and locally verified. See [PHASE_STATUS.md](PHASE_STATUS.md).
+Phase 5: complete clinical workflow & audit/correction history plus server-priced billing/reconciliation hardening. Phase 4 (doctor availability, discrete clinic-timezone slots, atomic slot reservation in MySQL, safe cancellation slot release, atomic rescheduling, scoped idempotency, `409 Conflict` handling, UI slot selection/rescheduling, and real MySQL concurrency tests) and Phase 3 (modular packages, `/api/v1`, OpenAPI, Flyway `V1`–`V3`) are implemented and locally verified. See [PHASE_STATUS.md](PHASE_STATUS.md).

@@ -28,6 +28,7 @@ export const endpoints = {
   getAppointments: `${APPOINTMENTS}`,
   getMyAppointments: `${APPOINTMENTS}/my`,
   createAppointment: `${APPOINTMENTS}`,
+  rescheduleAppointment: (id) => `${APPOINTMENTS}/${id}/reschedule`,
   cancelAppointment: (id) => `${APPOINTMENTS}/${id}`,
   getAppointmentById: (id) => `${APPOINTMENTS}/${id}`,
   updateAppointmentStatus: (id) => `${APPOINTMENTS}/${id}/status`,
@@ -36,6 +37,9 @@ export const endpoints = {
   // Doctors
   getDoctors: `${APPOINTMENTS}/doctors`,
   getDoctorById: (id) => `${APPOINTMENTS}/doctors/${id}`,
+  getDoctorSlots: (id) => `${DOCTORS}/${id}/slots`,
+  getDoctorAvailability: (id) => `${DOCTORS}/${id}/availability`,
+  updateDoctorAvailability: (id) => `${DOCTORS}/${id}/availability`,
   getDoctorsBySpecialization: (specialization) => `${DOCTORS}/specialization/${specialization}`,
   
   // Payments

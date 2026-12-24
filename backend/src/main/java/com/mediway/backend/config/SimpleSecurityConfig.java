@@ -48,7 +48,10 @@ public class SimpleSecurityConfig {
                         "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login", "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                 .requestMatchers("/patients/login", "/patients/register", "/doctors/login", "/admin/login", "/auth/doctor-login", "/auth/admin-login").denyAll()
-                .requestMatchers(HttpMethod.GET, "/doctors", "/doctors/{id}", "/appointments/doctors", "/appointments/doctors/{id}", "/api/v1/doctors", "/api/v1/doctors/{id}").permitAll()
+                .requestMatchers(HttpMethod.GET, "/doctors", "/doctors/{id}", "/doctors/{id}/slots", "/doctors/{id}/availability",
+                        "/appointments/doctors", "/appointments/doctors/{id}",
+                        "/api/v1/doctors", "/api/v1/doctors/{id}", "/api/v1/doctors/{id}/slots", "/api/v1/doctors/{id}/availability").permitAll()
+                .requestMatchers(HttpMethod.PUT, "/doctors/{id}/availability", "/api/v1/doctors/{id}/availability").hasAnyRole("DOCTOR", "ADMIN")
                 .requestMatchers("/auth/me", "/auth/logout", "/auth/change-password", "/api/v1/auth/me", "/api/v1/auth/logout", "/api/v1/auth/change-password").authenticated()
                 .requestMatchers("/admin/**", "/reports/**", "/api/v1/admin/**", "/api/v1/reports/**").hasRole("ADMIN")
                 .requestMatchers("/paypal/**", "/payments/**", "/profile/**", "/api/v1/payments/**", "/api/v1/receipts/**", "/api/v1/profile/**").hasRole("PATIENT")
@@ -66,7 +69,7 @@ public class SimpleSecurityConfig {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(java.util.List.of(frontendUrl));
         cors.setAllowedMethods(java.util.List.of("GET","POST","PUT","DELETE","OPTIONS"));
-        cors.setAllowedHeaders(java.util.List.of("Content-Type","X-CSRF-TOKEN"));
+        cors.setAllowedHeaders(java.util.List.of("Content-Type", "X-CSRF-TOKEN", "Idempotency-Key"));
         cors.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors); return source;

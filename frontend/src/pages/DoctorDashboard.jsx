@@ -36,6 +36,7 @@ import { Select } from '../components/ui/select';
 import { Badge } from '../components/ui/badge';
 import { useAuth } from '../hooks/useAuth';
 import api from '../api/api';
+import { endpoints } from '../api/endpoints';
 
 const DoctorDashboard = () => {
   const { user } = useAuth();
@@ -65,6 +66,10 @@ const DoctorDashboard = () => {
   // Status updates & Toast feedback
   const [statusUpdatingId, setStatusUpdatingId] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [scheduleRules, setScheduleRules] = useState([]);
+  const [clinicTimezone, setClinicTimezone] = useState('UTC');
+  const [savingSchedule, setSavingSchedule] = useState(false);
 
   const showToast = (message, type = 'success') => {
     setToastMessage({ message, type });
@@ -177,9 +182,42 @@ const DoctorDashboard = () => {
       showToast(`Appointment marked as ${newStatus}!`);
     } catch (error) {
       console.error('Error updating status:', error);
-      showToast('Failed to update appointment status.', 'error');
+      showToast(error.response?.data?.message || 'Failed to update appointment status.', 'error');
     } finally {
       setStatusUpdatingId(null);
+    }
+  };
+
+  const openScheduleModal = async () => {
+    const doctorId = user?.id;
+    if (!doctorId) return;
+    try {
+      const response = await api.get(endpoints.getDoctorAvailability(doctorId));
+      setClinicTimezone(response.data.clinicTimezone || 'UTC');
+      setScheduleRules((response.data.rules || []).map(rule => ({
+        ...rule,
+        startTime: String(rule.startTime || '09:00').slice(0, 5),
+        endTime: String(rule.endTime || '17:00').slice(0, 5),
+      })));
+      setShowScheduleModal(true);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to load availability schedule.', 'error');
+    }
+  };
+
+  const handleSaveSchedule = async (e) => {
+    e.preventDefault();
+    const doctorId = user?.id;
+    if (!doctorId) return;
+    setSavingSchedule(true);
+    try {
+      await api.put(endpoints.updateDoctorAvailability(doctorId), { rules: scheduleRules });
+      showToast('Clinic availability schedule updated!');
+      setShowScheduleModal(false);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to save availability schedule.', 'error');
+    } finally {
+      setSavingSchedule(false);
     }
   };
 
@@ -663,6 +701,13 @@ const DoctorDashboard = () => {
                 >
                   <Plus className="w-4 h-4" />
                   Fast Record Entry
+                </Button>
+                <Button
+                  onClick={openScheduleModal}
+                  className="bg-emerald-800/80 hover:bg-emerald-900 text-white border border-emerald-400/30 flex items-center gap-2"
+                >
+                  <Clock className="w-4 h-4" />
+                  Manage Schedule
                 </Button>
               </div>
             </div>
@@ -1803,6 +1848,66 @@ const DoctorDashboard = () => {
             </motion.div>
           )}
         </AnimatePresence>
+
+        {showScheduleModal && (
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-200">
+              <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">Weekly Clinic Availability</h3>
+                  <p className="text-xs text-slate-500">Clinic timezone: {clinicTimezone}</p>
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => setShowScheduleModal(false)}>
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+              <form onSubmit={handleSaveSchedule} className="p-6 space-y-3 max-h-[75vh] overflow-y-auto">
+                {scheduleRules.map((rule, idx) => (
+                  <div key={rule.dayOfWeek} className="grid grid-cols-12 gap-2 items-center p-2 rounded-xl border border-slate-200 text-xs">
+                    <label className="col-span-3 flex items-center gap-2 font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(rule.active)}
+                        onChange={(e) => setScheduleRules(prev => prev.map((r, i) => i === idx ? { ...r, active: e.target.checked } : r))}
+                      />
+                      {rule.dayOfWeek}
+                    </label>
+                    <input
+                      type="time"
+                      value={rule.startTime}
+                      disabled={!rule.active}
+                      onChange={(e) => setScheduleRules(prev => prev.map((r, i) => i === idx ? { ...r, startTime: e.target.value } : r))}
+                      className="col-span-3 px-2 py-1 border border-slate-200 rounded"
+                    />
+                    <input
+                      type="time"
+                      value={rule.endTime}
+                      disabled={!rule.active}
+                      onChange={(e) => setScheduleRules(prev => prev.map((r, i) => i === idx ? { ...r, endTime: e.target.value } : r))}
+                      className="col-span-3 px-2 py-1 border border-slate-200 rounded"
+                    />
+                    <select
+                      value={rule.slotDurationMinutes}
+                      disabled={!rule.active}
+                      onChange={(e) => setScheduleRules(prev => prev.map((r, i) => i === idx ? { ...r, slotDurationMinutes: Number(e.target.value) } : r))}
+                      className="col-span-3 px-2 py-1 border border-slate-200 rounded"
+                    >
+                      {[15, 20, 30, 45, 60].map(mins => (
+                        <option key={mins} value={mins}>{mins} min</option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+                <div className="pt-4 border-t border-slate-100 flex justify-end gap-2">
+                  <Button type="button" variant="outline" onClick={() => setShowScheduleModal(false)}>Cancel</Button>
+                  <Button type="submit" disabled={savingSchedule} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+                    {savingSchedule ? 'Saving...' : 'Save Schedule'}
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

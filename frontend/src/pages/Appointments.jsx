@@ -16,6 +16,14 @@ const Appointments = () => {
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [cancelingId, setCancelingId] = useState(null);
+  const [rescheduleTarget, setRescheduleTarget] = useState(null);
+  const [rescheduleDate, setRescheduleDate] = useState('');
+  const [rescheduleTime, setRescheduleTime] = useState('');
+  const [rescheduleReason, setRescheduleReason] = useState('');
+  const [rescheduleSlots, setRescheduleSlots] = useState([]);
+  const [rescheduleSlotsLoading, setRescheduleSlotsLoading] = useState(false);
+  const [rescheduling, setRescheduling] = useState(false);
+  const [rescheduleError, setRescheduleError] = useState(null);
   const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -52,9 +60,69 @@ const Appointments = () => {
       await fetchAppointments(); // Refresh the list
     } catch (error) {
       console.error('Error canceling appointment:', error);
-      alert('Failed to cancel appointment. Please try again.');
+      alert(error.response?.data?.message || 'Failed to cancel appointment. Please try again.');
     } finally {
       setCancelingId(null);
+    }
+  };
+
+  const loadRescheduleSlots = async (doctorId, date) => {
+    if (!doctorId || !date) {
+      setRescheduleSlots([]);
+      return;
+    }
+    setRescheduleSlotsLoading(true);
+    try {
+      const response = await api.get(endpoints.getAvailableSlots, { params: { doctorId, date } });
+      setRescheduleSlots(response.data.slots || []);
+    } catch (err) {
+      setRescheduleSlots([]);
+      setRescheduleError(err.response?.data?.message || 'Failed to load available slots.');
+    } finally {
+      setRescheduleSlotsLoading(false);
+    }
+  };
+
+  const openRescheduleModal = async (appointment) => {
+    const defaultDate = appointment.date || new Date().toISOString().split('T')[0];
+    setRescheduleTarget(appointment);
+    setRescheduleDate(defaultDate);
+    setRescheduleTime('');
+    setRescheduleReason(appointment.reason || '');
+    setRescheduleError(null);
+    await loadRescheduleSlots(appointment.doctorId, defaultDate);
+  };
+
+  const handleRescheduleSubmit = async (e) => {
+    e.preventDefault();
+    if (!rescheduleTarget || !rescheduleDate || !rescheduleTime) return;
+    setRescheduling(true);
+    setRescheduleError(null);
+    const idempotencyKey = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `resched-${Date.now()}`;
+    try {
+      await api.put(
+        endpoints.rescheduleAppointment(rescheduleTarget.appointmentId),
+        {
+          appointmentDate: rescheduleDate,
+          appointmentTime: rescheduleTime,
+          reason: rescheduleReason,
+          idempotencyKey,
+        },
+        { headers: { 'Idempotency-Key': idempotencyKey } }
+      );
+      setRescheduleTarget(null);
+      await fetchAppointments();
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Failed to reschedule appointment.';
+      setRescheduleError(msg);
+      if (err.response?.status === 409) {
+        setRescheduleTime('');
+        await loadRescheduleSlots(rescheduleTarget.doctorId, rescheduleDate);
+      }
+    } finally {
+      setRescheduling(false);
     }
   };
 
@@ -338,7 +406,10 @@ const Appointments = () => {
                           </div>
                           <div className="flex items-center gap-2">
                             <Clock className="w-4 h-4 text-[#4CAF50]" />
-                            <span>{appointment.appointmentTime}</span>
+                            <span>{String(appointment.time || appointment.appointmentTime || '').slice(0, 5)}</span>
+                            {appointment.clinicTimezone && (
+                              <span className="text-xs text-gray-400">({appointment.clinicTimezone})</span>
+                            )}
                           </div>
                           {appointment.consultationFee && (
                             <div className="flex items-center gap-2">
@@ -370,7 +441,18 @@ const Appointments = () => {
                           Paid
                         </Badge>
                       )}
-                      {/* Allow cancel if not completed/cancelled */}
+                      {/* Allow reschedule and cancel while SCHEDULED */}
+                      {appointment.status === 'SCHEDULED' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => openRescheduleModal(appointment)}
+                          className="text-blue-600 hover:bg-blue-50 border-blue-200"
+                        >
+                          <Calendar className="w-4 h-4 mr-1" />
+                          Reschedule
+                        </Button>
+                      )}
                       {appointment.status !== 'COMPLETED' && appointment.status !== 'CANCELLED' && (
                         <Button
                           variant="outline"
@@ -411,6 +493,98 @@ const Appointments = () => {
           </div>
         )}
       </div>
+
+      {rescheduleTarget && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <Card className="w-full max-w-lg bg-white shadow-xl">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle>Reschedule Appointment</CardTitle>
+              <button
+                type="button"
+                onClick={() => setRescheduleTarget(null)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleRescheduleSubmit} className="space-y-4">
+                <p className="text-sm text-gray-600">
+                  Doctor: <span className="font-semibold text-gray-800">{rescheduleTarget.doctorName}</span>
+                </p>
+                {rescheduleError && (
+                  <div className="p-3 text-sm bg-red-50 border border-red-200 text-red-700 rounded-md">
+                    {rescheduleError}
+                  </div>
+                )}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">New Date</label>
+                  <Input
+                    type="date"
+                    value={rescheduleDate}
+                    min={new Date().toISOString().split('T')[0]}
+                    onChange={(e) => {
+                      const nextDate = e.target.value;
+                      setRescheduleDate(nextDate);
+                      setRescheduleTime('');
+                      loadRescheduleSlots(rescheduleTarget.doctorId, nextDate);
+                    }}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Available Slots</label>
+                  {rescheduleSlotsLoading ? (
+                    <p className="text-sm text-gray-500">Loading slots...</p>
+                  ) : rescheduleSlots.length === 0 ? (
+                    <p className="text-sm text-amber-700">No active clinic slots on that date.</p>
+                  ) : (
+                    <div className="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto">
+                      {rescheduleSlots.map(slot => (
+                        <button
+                          key={slot.startTime}
+                          type="button"
+                          disabled={!slot.bookable}
+                          onClick={() => setRescheduleTime(slot.startTime)}
+                          className={`px-2 py-1.5 text-xs rounded border font-medium ${
+                            rescheduleTime === slot.startTime
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : slot.bookable
+                                ? 'bg-white text-gray-800 border-gray-300 hover:border-blue-500'
+                                : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed line-through'
+                          }`}
+                        >
+                          {slot.startTime}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Notes (optional)</label>
+                  <Input
+                    value={rescheduleReason}
+                    onChange={(e) => setRescheduleReason(e.target.value)}
+                    placeholder="Reason for reschedule..."
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="outline" onClick={() => setRescheduleTarget(null)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={rescheduling || !rescheduleDate || !rescheduleTime}
+                    className="bg-blue-600 hover:bg-blue-700 text-white"
+                  >
+                    {rescheduling ? 'Saving...' : 'Confirm Reschedule'}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </div>
   );
 };

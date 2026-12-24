@@ -21,8 +21,13 @@ import com.mediway.backend.repository.UserRepository;
 import com.mediway.backend.scheduling.AppointmentDtos.BookAppointmentRequest;
 import com.mediway.backend.scheduling.AppointmentDtos.UpdateAppointmentStatusRequest;
 import com.mediway.backend.scheduling.AppointmentService;
+import com.mediway.backend.scheduling.AppointmentSlotRepository;
+import com.mediway.backend.scheduling.BookingIdempotencyRepository;
+import com.mediway.backend.scheduling.DoctorAvailabilityRepository;
+import com.mediway.backend.scheduling.DoctorAvailabilityService;
 import com.mediway.backend.security.AccessPolicy;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -44,9 +49,15 @@ class Phase3ModularServicesTest {
         PaymentRepository payments = mock(PaymentRepository.class);
         AccountRepository accounts = mock(AccountRepository.class);
         AccessPolicy access = new AccessPolicy(appointments);
+        DoctorAvailabilityRepository availabilities = mock(DoctorAvailabilityRepository.class);
+        AppointmentSlotRepository slots = mock(AppointmentSlotRepository.class);
+        BookingIdempotencyRepository idempotencyKeys = mock(BookingIdempotencyRepository.class);
+        DoctorAvailabilityService availabilityService = new DoctorAvailabilityService(
+                doctors, accounts, availabilities, slots, access, Clock.systemUTC());
 
         AppointmentService service = new AppointmentService(
-                appointments, doctors, patients, payments, accounts, access);
+                appointments, doctors, patients, payments, accounts, access,
+                availabilityService, slots, idempotencyKeys);
 
         Appointment a1 = new Appointment(10L, 20L, LocalDateTime.now().plusDays(1), "Checkup 1");
         a1.setId(1L);
@@ -81,7 +92,7 @@ class Phase3ModularServicesTest {
         verify(doctors, times(1)).findAllById(any());
         verify(doctors, never()).findById(any());
 
-        when(doctors.findById(20L)).thenReturn(Optional.of(doc));
+        when(doctors.findByIdForUpdate(20L)).thenReturn(Optional.of(doc));
         when(accounts.existsByRoleAndProfileIdAndEnabledTrue(Account.Role.DOCTOR, 20L)).thenReturn(false);
         assertThrows(IllegalArgumentException.class, () -> service.book(
                 caller, new BookAppointmentRequest(20L, "2099-01-01", "10:00", "Visit")));
@@ -90,18 +101,32 @@ class Phase3ModularServicesTest {
     @Test
     void appointmentServiceStoresReasonOnAdminCancellation() {
         AppointmentRepository appointments = mock(AppointmentRepository.class);
+        DoctorRepository doctors = mock(DoctorRepository.class);
+        UserRepository patients = mock(UserRepository.class);
+        PaymentRepository payments = mock(PaymentRepository.class);
+        AccountRepository accounts = mock(AccountRepository.class);
+        AccessPolicy access = new AccessPolicy(appointments);
+        DoctorAvailabilityRepository availabilities = mock(DoctorAvailabilityRepository.class);
+        AppointmentSlotRepository slots = mock(AppointmentSlotRepository.class);
+        BookingIdempotencyRepository idempotencyKeys = mock(BookingIdempotencyRepository.class);
+        DoctorAvailabilityService availabilityService = new DoctorAvailabilityService(
+                doctors, accounts, availabilities, slots, access, Clock.systemUTC());
+
         AppointmentService service = new AppointmentService(
                 appointments,
-                mock(DoctorRepository.class),
-                mock(UserRepository.class),
-                mock(PaymentRepository.class),
-                mock(AccountRepository.class),
-                new AccessPolicy(appointments));
+                doctors,
+                patients,
+                payments,
+                accounts,
+                access,
+                availabilityService,
+                slots,
+                idempotencyKeys);
 
         Appointment appt = new Appointment(10L, 20L, LocalDateTime.now().plusDays(1), "Initial");
         appt.setId(5L);
         when(appointments.findById(5L)).thenReturn(Optional.of(appt));
-        when(appointments.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(appointments.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
 
         AccountPrincipal admin = new AccountPrincipal(99L, "admin@example.org", "hash", Account.Role.ADMIN, null);
         var updated = service.updateStatus(admin, 5L,

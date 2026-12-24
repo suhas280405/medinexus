@@ -9,6 +9,9 @@ import com.mediway.backend.repository.MedicalRecordRepository;
 import com.mediway.backend.repository.PaymentRepository;
 import com.mediway.backend.repository.ReceiptRepository;
 import com.mediway.backend.repository.UserRepository;
+import com.mediway.backend.scheduling.AppointmentSlotRepository;
+import com.mediway.backend.scheduling.BookingIdempotencyRepository;
+import com.mediway.backend.scheduling.DoctorAvailabilityRepository;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +49,9 @@ class SecurityFlowMySqlTest {
     @Autowired MedicalRecordRepository records;
     @Autowired PaymentRepository payments;
     @Autowired ReceiptRepository receipts;
+    @Autowired BookingIdempotencyRepository idempotencyKeys;
+    @Autowired AppointmentSlotRepository slots;
+    @Autowired DoctorAvailabilityRepository availabilities;
 
     @BeforeEach
     void clearDisposableDatabase() {
@@ -53,7 +59,10 @@ class SecurityFlowMySqlTest {
         receipts.deleteAll();
         payments.deleteAll();
         records.deleteAll();
+        idempotencyKeys.deleteAll();
         appointments.deleteAll();
+        slots.deleteAll();
+        availabilities.deleteAll();
         accounts.deleteAll();
         patients.deleteAll();
         doctors.deleteAll();
