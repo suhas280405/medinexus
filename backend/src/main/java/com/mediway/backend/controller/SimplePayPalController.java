@@ -21,6 +21,7 @@ import com.mediway.backend.entity.Appointment;
 import com.mediway.backend.entity.Payment;
 import com.mediway.backend.repository.AppointmentRepository;
 import com.mediway.backend.repository.PaymentRepository;
+import org.springframework.context.annotation.Profile;
 import com.paypal.api.payments.Amount;
 import com.paypal.api.payments.Links;
 import com.paypal.api.payments.Payer;
@@ -31,6 +32,7 @@ import com.paypal.base.rest.APIContext;
 import com.paypal.base.rest.PayPalRESTException;
 
 @RestController
+@Profile("legacy-controller-tests")
 @RequestMapping("/paypal")
 public class SimplePayPalController {
     @Value("${app.frontend-url:http://localhost:5173}")

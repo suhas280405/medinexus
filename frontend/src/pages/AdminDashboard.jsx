@@ -733,13 +733,21 @@ const AdminDashboard = () => {
                                   <div className="flex gap-2">
                                     <Button size="sm" className="bg-green-500 hover:bg-green-600 text-white" onClick={async () => {
                                       // Accept: set status to COMPLETED
-                                      await apiFetch(`${API_BASE_URL}/admin/appointments/${appt.id}/status?status=COMPLETED`, { method: 'PUT' });
+                                      await apiFetch(`${API_BASE_URL}/admin/appointments/${appt.id}/status`, {
+                                        method: 'PUT',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ status: 'COMPLETED' }),
+                                      });
                                       fetchDashboardData();
                                     }}>Accept</Button>
                                     <Button size="sm" className="bg-red-500 hover:bg-red-600 text-white" onClick={async () => {
                                       const reason = prompt('Enter rejection reason:');
                                       if (!reason) return;
-                                      await apiFetch(`${API_BASE_URL}/admin/appointments/${appt.id}/status?status=CANCELLED&reason=${encodeURIComponent(reason)}`, { method: 'PUT' });
+                                      await apiFetch(`${API_BASE_URL}/admin/appointments/${appt.id}/status`, {
+                                        method: 'PUT',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ status: 'CANCELLED', reason }),
+                                      });
                                       fetchDashboardData();
                                     }}>Reject</Button>
                                   </div>

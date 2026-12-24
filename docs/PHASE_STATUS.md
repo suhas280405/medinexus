@@ -1,54 +1,57 @@
 # Phase status and evidence
 
-Snapshot: **2026-12-24**, based on the local working tree and reports from the immediately preceding implementation session. This file is a starting point; rerun relevant checks and inspect source for the current task. Git HEAD at the snapshot was `f6ff5d6`, and Phase 1/2 changes were uncommitted/untracked. Historical reports cannot establish the state of a future checkout.
+Snapshot: **2026-12-25**, updated after Phase 3 implementation and local verification. Check `git status` and rerun checks before relying on this snapshot in a new session.
 
 Status vocabulary: **Implemented** = code is present. **Locally verified** = the specified check was reported as run at the snapshot. **Pending** = evidence or work remains. A phase is ready to close only when its roadmap exit criteria have evidence and remaining gaps are explicitly recorded.
 
 ## Phase 1 — local setup, testing, CI
 
-**Status: implemented; partially verified.** Native Java/Node/MySQL setup, optional Docker files, frontend CI, backend CI, environment examples, and a portable Windows launcher are present. Automatic SQL seeding is disabled. Mockito runs as a startup agent for the local JDK.
+**Status: implemented; locally verified (except hosted CI / Docker).** Native Java/Node/MySQL setup, optional Docker files, frontend CI, backend CI, environment examples, and portable launcher are present.
 
-- Prior local evidence: frontend lint/build passed; backend Maven verification and JAR packaging passed as part of the later Phase 2 run. The local MySQL service and isolated test schema worked in that session.
-- Pending: a genuinely fresh checkout/setup, hosted GitHub Actions execution, and Docker build/Compose behavior were not verified. No coverage percentage has been independently established. Credential rotation was requested but not confirmed.
-- References: [Phase 1 notes](PHASE1_SETUP.md), [README setup](../readme.md), [runbook](DEVELOPMENT_RUNBOOK.md).
+- Prior local evidence: frontend lint/build and backend Maven verification passed.
+- Pending: a fresh-machine checkout/setup, hosted GitHub Actions run inspection, and Docker Compose verification. Credential rotation for previously exposed tokens remains unconfirmed.
 
 ## Phase 2 — authentication and authorization
 
-**Status: implemented and locally verified for the scenarios below; review before treating as production-ready.** Clean `accounts` credentials, BCrypt, server sessions, CSRF protection, role-based routes, account/profile mapping, appointment and record ownership checks, frontend session integration, and legacy route retirement are present. The `legacy-controller-tests` profile is not safe for application use.
+**Status: implemented and locally verified (committed as `3a57f78` and pushed to `personal/main`).** Clean `accounts` credentials, BCrypt, server sessions, CSRF protection, role-based routes, account/profile mapping, appointment/record/billing ownership checks, frontend session integration, and legacy route isolation are present.
 
-- Local evidence recorded 2026-12-24: `mvnw.cmd -Pmysql-test verify` completed with **495 tests, 0 failures/errors/skips**, MySQL 8.0.40, JDK 21 compiling for Java 17. This number includes historical tests; it is not a coverage or quality metric. `npm run lint` and `npm run build` passed, with a large-bundle warning.
-- The MySQL MockMvc flow in [SecurityFlowMySqlTest.java](../backend/src/test/java/com/mediway/backend/account/SecurityFlowMySqlTest.java) exercises registration/login, CSRF, role restrictions, patient/doctor isolation, forged identity headers, legacy routes, session revocation, simulated payment and receipt ownership. Its `@Tag("mysql")` means the default database-free suite excludes it.
-- Browser smoke checks from the prior session covered admin bootstrap/login and doctor provisioning; patient registration, login and appointment booking; doctor record creation; patient record viewing; reload/logout; a forged local-storage role; password change and old-password rejection. They used temporary local ports and synthetic data.
-- Pending: independent review of authorization and payment boundaries, persistence constraints/migrations, and actual hosted CI results. No real payment-provider or production deployment validation is claimed. Registration rate limiting, password recovery, and production operations are not established by the listed checks.
-- Reference: [Phase 2 detailed explanation](PHASE2_AUTH_WORK.md).
+## Phase 3 — modularize Spring Boot core and versioned migrations
 
-## Phase 3 — next
+**Status: implemented and locally verified for the scenarios below.**
 
-**Status: not yet implemented as a phase.** Begin here unless the user redirects or an urgent defect is discovered.
+- **Domain modularization:** Organized active backend code into `identity`, `scheduling`, `clinical`, `billing`, and `reporting` capability packages (plus cross-cutting `security` and `config`) within one Spring Boot application. Superseded legacy billing/reporting controllers (`SimplePayPalController`, `ReceiptController`, `SimpleReportsController`, `ReportController`) are isolated under the inactive `legacy-controller-tests` profile.
+- **Services, DTOs & `/api/v1`:** Moved business logic out of controllers into `@Transactional` application services (`IdentityDirectoryService`, `PatientProfileService`, `AppointmentService`, `MedicalRecordService`, `BillingService`, `ReceiptService`, `ReportingService`). Standardized request/response DTOs and validation, added `/api/v1/**` canonical paths alongside existing frontend paths, added paginated `/paged` endpoints with `VIA_DTO` serialization, and enabled OpenAPI at `/v3/api-docs` ([OpenApiConfig](../backend/src/main/java/com/mediway/backend/config/OpenApiConfig.java)).
+- **Query & bug fixes:** Replaced `findAll().stream().filter(...)` scans and N+1 loops with targeted queries (`findPatientsTreatedByDoctor`, `findByAppointmentIdInAndStatus`, `findByPaypalPaymentId`, `existsByRoleAndProfileIdAndEnabledTrue`) and JPQL aggregates in `ReportingService`. Fixed [AdminDashboard.jsx](../frontend/src/pages/AdminDashboard.jsx) sending query params instead of a JSON body on appointment status updates.
+- **Flyway & schema validation:** Added [V1__phase2_baseline.sql](../backend/src/main/resources/db/migration/V1__phase2_baseline.sql) and [V2__constraints_and_indexes.sql](../backend/src/main/resources/db/migration/V2__constraints_and_indexes.sql) with indexes and foreign keys, `baseline-on-migrate=true` (`baseline-version=1`), and `spring.jpa.hibernate.ddl-auto=validate` in both `application.properties` and `application-test.properties`.
+- **Local evidence recorded 2026-12-25:**
+  - `mvnw.cmd -Pmysql-test clean verify`: **500 tests run, 0 failures, 0 errors, 0 skips** (`BUILD SUCCESS`, JAR repackaged, MySQL 8.0.40, Java 21 targeting Java 17). Includes Flyway V1+V2 fresh-schema migration + `ddl-auto=validate`, `SecurityFlowMySqlTest` (3/3 covering `/api/v1`, pagination, reporting, admin status JSON, OpenAPI `/v3/api-docs`, and security isolation), `Phase3ModularServicesTest` (5/5), and all historical unit tests.
+  - `npm run lint` and `npm run build` (frontend): passed (exit code 0, with the existing large-bundle warning).
+- **Pending / caveats:**
+  - Upgrading an existing non-empty `mediway_dev2` schema via `baseline-on-migrate=true` is designed and configured, but was not executed against an existing populated dev DB during this session.
+  - Hosted GitHub Actions CI run and live browser smoke check after the `AdminDashboard.jsx` status fix were not executed in this session.
+  - Thread-local `SecurityContextHolder` cleanup was added to `JwtAuthenticationFilterTest` (`@AfterEach`) and `SecurityFlowMySqlTest` after diagnosing test-order leakage.
 
-- [ ] Inventory **active** controllers, endpoints, DTOs, service/repository boundaries, and profile/account IDs. Compare tests and frontend consumers before consolidation.
-- [ ] Choose domain package boundaries for identity, scheduling, clinical records, billing, and reporting; keep one Spring Boot application.
-- [ ] Move business rules from controllers toward application services incrementally without weakening role, CSRF, or ownership checks.
-- [ ] Decide and document ID/relationship semantics. `accounts.profileId` points at different profile tables depending on role; it is not interchangeable with `accountId`.
-- [ ] Establish versioned migrations (Flyway or Liquibase) for a fresh schema and a documented, tested existing clean-schema upgrade; preserve old data unless explicitly authorized. Plan uniqueness, foreign keys, indexes, and rollback/compatibility.
-- [ ] Replace in-memory full-table filtering with targeted queries/pagination where appropriate; preserve care-relationship authorization in queries and tests.
-- [ ] Standardize request/response DTOs, validation, errors, and API contracts. Avoid breaking the React app or published clients without a documented migration.
-- [ ] Verify MySQL fresh/upgrade migrations, existing security flow tests, unit tests, frontend lint/build, and key browser journeys. Record results and outstanding limitations here.
+## Phase 4 — next
+
+**Status: not yet implemented.**
+
+- [ ] Model doctor availability, discrete appointment slots, duration, and clinic timezone.
+- [ ] Enforce valid dates, availability, and allowed appointment state transitions in `AppointmentService`.
+- [ ] Implement database-backed atomic slot reservation within a transaction (preventing double-booking), safe cancellation slot release, and atomic rescheduling.
+- [ ] Add idempotency key / duplicate-submission protection and clear `409 Conflict` responses for the UI.
+- [ ] Write a true MySQL concurrency integration test proving simultaneous booking requests for one slot yield exactly one active reservation.
 
 ## Later phases
 
 | Phase | State | Core objective |
 | --- | --- | --- |
-| 4 | Planned | Atomic slot reservations, conflicts, cancellation/rescheduling, true concurrency tests |
-| 5 | Planned | Clinical history/audit and reliable sandbox payment/receipt behavior |
-| 6 | Planned | Usable frontend, documented deployment, polished resume release |
+| 5 | Planned | Clinical correction/audit history and reliable sandbox payment/receipt reconciliation |
+| 6 | Planned | Frontend UX/TypeScript/code-splitting polish, E2E suite, deployment & resume release |
 | 7 | Planned | Go notification service, independent contract and lifecycle |
-| 8 | Planned | Durable event delivery, outbox, retries and deduplication |
-| 9 | Planned | Tracing, metrics, load testing and measured performance |
+| 8 | Planned | Durable event delivery, transactional outbox, RabbitMQ, retries and deduplication |
+| 9 | Planned | OpenTelemetry tracing, metrics, load testing and measured performance |
 | 10 | Optional | Bounded Rust learning component |
 | Python OCR | On hold | Do not implement until the user resumes it |
-
-The appointment creation implementation currently saves an appointment without an atomic shared-slot invariant. Do not claim that double-booking is prevented. Payment simulation/fallbacks and clinical deletion behavior require further design. No Go or Rust service exists yet.
 
 ## Update template
 

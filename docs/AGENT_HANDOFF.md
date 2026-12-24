@@ -34,4 +34,4 @@ The root [README](../readme.md) is the local setup entry point. [Phase 1 notes](
 
 ## Immediate next step
 
-Phase 3: separate business capabilities, consolidate live code paths, and introduce versioned MySQL migrations. Begin by reviewing Phase 2 authorization tests and mapping active endpoints, entities, schema, and profile/account relationships. Design and test a fresh-schema path and a non-destructive upgrade path before changing schema behavior. See the [Phase 3 checklist](PHASE_STATUS.md#phase-3--next).
+Phase 4: make appointment scheduling correct under concurrency (doctor availability/slots, atomic slot reservation in MySQL, cancellation/rescheduling invariants, idempotency, and real MySQL concurrency tests). Phase 3 modularization (`identity`, `scheduling`, `clinical`, `billing`, `reporting`), DTOs/services, `/api/v1`, OpenAPI, and Flyway migrations (`V1`/`V2` + `ddl-auto=validate`) are implemented and locally verified. See [PHASE_STATUS.md](PHASE_STATUS.md).

@@ -1,6 +1,7 @@
 package com.mediway.backend.controller;
 
 import com.mediway.backend.service.AdminService;
+import org.springframework.context.annotation.Profile;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.io.ByteArrayInputStream;
 
 @RestController
+@Profile("legacy-controller-tests")
 @RequestMapping("/admin/reports")
 public class ReportController {
 

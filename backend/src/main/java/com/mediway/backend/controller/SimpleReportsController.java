@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.springframework.context.annotation.Profile;
 import com.mediway.backend.entity.Appointment;
 import com.mediway.backend.entity.Doctor;
 import com.mediway.backend.entity.MedicalRecord;
@@ -23,6 +24,7 @@ import com.mediway.backend.repository.PaymentRepository;
 import com.mediway.backend.repository.UserRepository;
 
 @RestController
+@Profile("legacy-controller-tests")
 @RequestMapping("/reports")
 public class SimpleReportsController {
 

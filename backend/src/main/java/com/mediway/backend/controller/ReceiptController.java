@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.springframework.context.annotation.Profile;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.WriterException;
 import com.google.zxing.client.j2se.MatrixToImageWriter;
@@ -46,6 +47,7 @@ import com.mediway.backend.repository.ReceiptRepository;
 import com.mediway.backend.repository.UserRepository;
 
 @RestController
+@Profile("legacy-controller-tests")
 @RequestMapping("/payments")
 public class ReceiptController {
 

@@ -1,6 +1,7 @@
 package com.mediway.backend.config;
 
-import com.mediway.backend.account.AccountService;
+import com.mediway.backend.identity.AccountRepository;
+import com.mediway.backend.identity.AccountService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
 import org.springframework.http.HttpMethod;
@@ -13,6 +14,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.web.cors.*;
 
 @Configuration
@@ -21,14 +23,18 @@ public class SimpleSecurityConfig {
     @Value("${app.frontend-url:http://localhost:5173}") private String frontendUrl;
     @Bean public BCryptPasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
     @Bean public HttpSessionSecurityContextRepository contextRepository() { return new HttpSessionSecurityContextRepository(); }
-    @Bean public org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository csrfTokens() { return new org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository(); }
+    @Bean public HttpSessionCsrfTokenRepository csrfTokens() { return new HttpSessionCsrfTokenRepository(); }
     @Bean public AuthenticationManager authenticationManager(AccountService accounts, BCryptPasswordEncoder encoder) {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
         provider.setUserDetailsService(accounts::loadPrincipal);
         provider.setPasswordEncoder(encoder);
         return new ProviderManager(provider);
     }
-    @Bean public SecurityFilterChain filterChain(HttpSecurity http, HttpSessionSecurityContextRepository contexts, com.mediway.backend.account.AccountRepository accounts, org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository csrfTokens) throws Exception {
+    @Bean public SecurityFilterChain filterChain(
+            HttpSecurity http,
+            HttpSessionSecurityContextRepository contexts,
+            AccountRepository accounts,
+            HttpSessionCsrfTokenRepository csrfTokens) throws Exception {
         http.cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .securityContext(context -> context.securityContextRepository(contexts).requireExplicitSave(true))
@@ -38,14 +44,19 @@ public class SimpleSecurityConfig {
                 .authenticationEntryPoint((req,res,e) -> { res.setStatus(401); res.setContentType("application/json"); res.getWriter().write("{\"message\":\"Authentication required\"}"); })
                 .accessDeniedHandler((req,res,e) -> { res.setStatus(403); res.setContentType("application/json"); res.getWriter().write("{\"message\":\"Access denied\"}"); }))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/auth/csrf", "/actuator/health", "/error").permitAll()
-                .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login").permitAll()
+                .requestMatchers("/auth/csrf", "/api/v1/auth/csrf", "/actuator/health", "/error",
+                        "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login", "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                 .requestMatchers("/patients/login", "/patients/register", "/doctors/login", "/admin/login", "/auth/doctor-login", "/auth/admin-login").denyAll()
-                .requestMatchers(HttpMethod.GET, "/doctors", "/doctors/{id}", "/appointments/doctors", "/appointments/doctors/{id}").permitAll()
-                .requestMatchers("/auth/me", "/auth/logout", "/auth/change-password").authenticated()
-                .requestMatchers("/admin/**", "/reports/**").hasRole("ADMIN")
-                .requestMatchers("/paypal/**", "/payments/**", "/profile/**").hasRole("PATIENT")
-                .requestMatchers("/appointments/**", "/appointments", "/medical-records/**", "/medical-records", "/api/medical-records/**", "/api/medical-records", "/patients/**", "/patients", "/api/patients/**", "/doctors/*/appointments").authenticated()
+                .requestMatchers(HttpMethod.GET, "/doctors", "/doctors/{id}", "/appointments/doctors", "/appointments/doctors/{id}", "/api/v1/doctors", "/api/v1/doctors/{id}").permitAll()
+                .requestMatchers("/auth/me", "/auth/logout", "/auth/change-password", "/api/v1/auth/me", "/api/v1/auth/logout", "/api/v1/auth/change-password").authenticated()
+                .requestMatchers("/admin/**", "/reports/**", "/api/v1/admin/**", "/api/v1/reports/**").hasRole("ADMIN")
+                .requestMatchers("/paypal/**", "/payments/**", "/profile/**", "/api/v1/payments/**", "/api/v1/receipts/**", "/api/v1/profile/**").hasRole("PATIENT")
+                .requestMatchers("/appointments/**", "/appointments", "/medical-records/**", "/medical-records",
+                        "/api/medical-records/**", "/api/medical-records", "/patients/**", "/patients",
+                        "/api/patients/**", "/doctors/*/appointments",
+                        "/api/v1/appointments/**", "/api/v1/appointments", "/api/v1/medical-records/**",
+                        "/api/v1/medical-records", "/api/v1/patients/**", "/api/v1/patients", "/api/v1/doctors/*/appointments").authenticated()
                 .anyRequest().denyAll())
             .addFilterAfter(new VerifiedIdentityFilter(accounts), AnonymousAuthenticationFilter.class)
             .logout(logout -> logout.disable());
