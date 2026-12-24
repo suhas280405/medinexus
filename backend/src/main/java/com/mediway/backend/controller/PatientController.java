@@ -24,7 +24,9 @@ import com.mediway.backend.entity.User;
 import com.mediway.backend.repository.UserRepository;
 import com.mediway.backend.service.PatientService;
 
+// Retained solely for historical standalone tests. Never enable this profile in the application.
 @RestController
+@org.springframework.context.annotation.Profile("legacy-controller-tests")
 @RequestMapping("")
 public class PatientController {
 

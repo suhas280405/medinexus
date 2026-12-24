@@ -1,3 +1,5 @@
+import { apiFetch } from '../api/api';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
 import React, { useEffect, useState } from 'react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
@@ -19,18 +21,18 @@ const Reports = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const statsResponse = await fetch('http://localhost:8080/reports/dashboard');
+      const statsResponse = await apiFetch(`${API_BASE_URL}/reports/dashboard`);
       const statsData = await statsResponse.json();
         setDashboardStats(statsData);
-      } catch (e) { setDashboardStats({}); }
+      } catch { setDashboardStats({}); }
       setLoading(false);
     };
 
     const handleDownload = (type) => {
       const url = type === 'pdf'
-        ? 'http://localhost:8080/reports/summary/pdf'
-        : 'http://localhost:8080/reports/summary/csv';
-      fetch(url, { method: 'GET' })
+        ? `${API_BASE_URL}/reports/summary/pdf`
+        : `${API_BASE_URL}/reports/summary/csv`;
+      apiFetch(url, { method: 'GET' })
         .then(res => {
           if (!res.ok) throw new Error('Download failed');
           return res.blob();

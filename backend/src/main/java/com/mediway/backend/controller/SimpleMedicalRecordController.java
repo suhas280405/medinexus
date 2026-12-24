@@ -18,7 +18,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.mediway.backend.entity.MedicalRecord;
 import com.mediway.backend.repository.MedicalRecordRepository;
 
+// Retained solely for historical standalone tests. Never enable this profile in the application.
 @RestController
+@org.springframework.context.annotation.Profile("legacy-controller-tests")
 @RequestMapping("/medical-records")
 public class SimpleMedicalRecordController {
 

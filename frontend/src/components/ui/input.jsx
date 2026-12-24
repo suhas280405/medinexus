@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 const Input = ({ 
   label, 
@@ -8,10 +8,12 @@ const Input = ({
   type = 'text',
   ...props 
 }) => {
+  const generatedId = useId();
+  const inputId = props.id || generatedId;
   return (
     <div className={`mb-4 ${containerClassName}`}>
       {label && (
-        <label className="block text-sm font-medium text-gray-700 mb-1">
+        <label htmlFor={inputId} className="block text-sm font-medium text-gray-700 mb-1">
           {label}
         </label>
       )}
@@ -21,9 +23,12 @@ const Input = ({
           error ? 'border-red-500' : ''
         } ${className}`}
         {...props}
+        id={inputId}
+        aria-invalid={!!error}
+        aria-describedby={error ? `${inputId}-error` : undefined}
       />
       {error && (
-        <p className="mt-1 text-sm text-red-500">{error}</p>
+        <p id={`${inputId}-error`} className="mt-1 text-sm text-red-500">{error}</p>
       )}
     </div>
   );

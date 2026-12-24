@@ -11,5 +11,6 @@ import java.util.List;
 public interface AppointmentRepository extends JpaRepository<Appointment, Long> {
     List<Appointment> findByPatientIdOrderByAppointmentDateDesc(Long patientId);
     List<Appointment> findByDoctorIdOrderByAppointmentDateDesc(Long doctorId);
+    boolean existsByDoctorIdAndPatientIdAndStatusNot(Long doctorId, Long patientId, Appointment.Status status);
     List<Appointment> findByStatus(Appointment.Status status);
 }

@@ -2,7 +2,11 @@
 node_modules
 dist    
 .DS_Store
+Thumbs.db
 .vscode
+.idea/
+*.iml
+*.swp
 *.log
 *.sqlite
 *.sqlite3   
@@ -17,3 +21,11 @@ yarn-debug.log*
 
 yarn-error.log*
 pnpm-debug.log*
+# Local settings and generated backend outputs
+backend/application-local.properties
+backend/target/
+!**/.env.example
+
+backend/application-test-local.properties
+
+.playwright-mcp/

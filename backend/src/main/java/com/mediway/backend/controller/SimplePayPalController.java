@@ -33,6 +33,8 @@ import com.paypal.base.rest.PayPalRESTException;
 @RestController
 @RequestMapping("/paypal")
 public class SimplePayPalController {
+    @Value("${app.frontend-url:http://localhost:5173}")
+    private String frontendUrl = "http://localhost:5173";
 
     private static final Logger logger = LoggerFactory.getLogger(SimplePayPalController.class);
 
@@ -140,8 +142,8 @@ public class SimplePayPalController {
 
                 RedirectUrls redirectUrls = new RedirectUrls();
                 // PayPal will redirect here after approval/cancel
-                // TODO: Replace with your public URL (e.g., ngrok or deployed frontend URL)
-                String publicBaseUrl = "https://desultory-uncommutatively-shawnda.ngrok-free.dev"; // <--- CHANGE THIS
+                // Configured frontend origin for local or sandbox callback URLs.
+                String publicBaseUrl = frontendUrl;
                 redirectUrls.setCancelUrl(publicBaseUrl + "/appointments");
                 redirectUrls.setReturnUrl(publicBaseUrl + "/paypal-checkout");
 
@@ -535,7 +537,7 @@ public class SimplePayPalController {
         // Return URL to our simulated PayPal page with proper parameters
         // Simulate PayPal return parameters: paymentId and PayerID
         // Use SIM-{paymentId} as the token to match the stored paypalPaymentId
-        return "http://localhost:5173/paypal-checkout?paymentId=" + paymentId +
+        return frontendUrl + "/paypal-checkout?paymentId=" + paymentId +
                "&PayerID=SIMULATED_PAYER_" + paymentId +
                "&token=SIM-" + paymentId;
     }

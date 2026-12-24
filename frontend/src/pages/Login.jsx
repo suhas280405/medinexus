@@ -7,13 +7,11 @@ import { Button } from '../components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
 import { useAuth } from '../hooks/useAuth';
 import api from '../api/api';
-import { endpoints } from '../api/endpoints';
 
 const Login = () => {
   const navigate = useNavigate();
   const { login } = useAuth();
   const [loading, setLoading] = useState(false);
-  const [loginMode, setLoginMode] = useState('patient'); // 'patient', 'doctor', or 'admin'
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -30,7 +28,7 @@ const Login = () => {
 
   const validate = () => {
     const newErrors = {};
-    
+
     if (!formData.email.trim()) {
       newErrors.email = 'Email is required';
     } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
@@ -46,37 +44,19 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+
     if (!validate()) return;
 
     setLoading(true);
 
     try {
-      let loginEndpoint = '/patients/login'; // Default for patient
-      if (loginMode === 'doctor') loginEndpoint = '/doctors/login';
-      if (loginMode === 'admin') loginEndpoint = '/admin/login';
-      // Call backend API (no /api prefix)
-      const response = await api.post(loginEndpoint, {
-        email: formData.email,
-        password: formData.password,
-      });
-
+      const response = await api.post('/auth/login', formData);
       const data = response.data;
-
-      // Create user object
-      const userData = {
-        id: data.userId,
-        name: data.name,
-        email: formData.email, // Since response doesn't include email
-        role: data.role,
-      };
-
-      // Store user data (no token for now)
-      login(userData);
+      login(data);
 
       // Navigate based on role
       console.log('User role from login:', data.role);
-      console.log('User data:', userData);
+
 
       if (data.role === 'ADMIN') {
         console.log('Redirecting to admin dashboard');
@@ -90,8 +70,8 @@ const Login = () => {
       }
     } catch (error) {
       console.error('Login error:', error);
-      setErrors({ 
-        submit: error.response?.data?.message || 'Invalid credentials. Please try again.' 
+      setErrors({
+        submit: error.response?.data?.message || 'Invalid credentials. Please try again.'
       });
     } finally {
       setLoading(false);
@@ -121,11 +101,7 @@ const Login = () => {
               <p className="text-gray-600 mt-2">
                 Login to access your health dashboard
               </p>
-              <div className="flex justify-center gap-2 mt-4">
-                <Button variant={loginMode === 'patient' ? 'default' : 'outline'} onClick={() => setLoginMode('patient')}>Patient Login</Button>
-                <Button variant={loginMode === 'doctor' ? 'default' : 'outline'} onClick={() => setLoginMode('doctor')}>Doctor Login</Button>
-                <Button variant={loginMode === 'admin' ? 'default' : 'outline'} onClick={() => setLoginMode('admin')}>Admin Login</Button>
-              </div>
+
             </div>
           </CardHeader>
           <CardContent>
@@ -152,18 +128,7 @@ const Login = () => {
                 required
               />
 
-              <div className="flex items-center justify-between">
-                <label className="flex items-center">
-                  <input
-                    type="checkbox"
-                    className="w-4 h-4 text-[#4CAF50] border-gray-300 rounded focus:ring-[#4CAF50]"
-                  />
-                  <span className="ml-2 text-sm text-gray-600">Remember me</span>
-                </label>
-                <Link to="/forgot-password" className="text-sm text-[#4CAF50] hover:underline">
-                  Forgot password?
-                </Link>
-              </div>
+
 
               {errors.submit && (
                 <motion.div
@@ -213,33 +178,6 @@ const Login = () => {
           </CardContent>
         </Card>
 
-        {/* Demo credentials hint */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.5 }}
-          className="mt-6 text-center"
-        >
-          <div className={`border rounded-lg p-4 ${
-            loginMode === 'admin' 
-              ? 'bg-blue-50 border-blue-200' 
-              : 'bg-green-50 border-green-200'
-          }`}>
-            <p className={`text-sm font-medium ${
-              loginMode === 'admin' ? 'text-blue-800' : 'text-green-800'
-            }`}>
-              {loginMode === 'admin' ? 'Admin Login' : 'Patient/Doctor Login'}
-            </p>
-            <p className={`text-xs mt-1 ${
-              loginMode === 'admin' ? 'text-blue-700' : 'text-green-700'
-            }`}>
-              {loginMode === 'admin' 
-                ? 'Use your admin credentials to access the admin dashboard'
-                : 'Register first if you don\'t have an account'
-              }
-            </p>
-          </div>
-        </motion.div>
       </motion.div>
     </div>
   );

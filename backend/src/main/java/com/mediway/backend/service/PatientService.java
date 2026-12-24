@@ -25,7 +25,8 @@ public class PatientService {
         user.setEmail(request.getEmail());
         user.setPassword(request.getPassword());
         user.setPhone(request.getPhone());
-        user.setRole(request.getRole());
+        // Public self-registration may only create patient accounts.
+        user.setRole(User.Role.PATIENT);
         userRepository.save(user);
 
         RegisterResponse response = new RegisterResponse();

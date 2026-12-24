@@ -100,7 +100,7 @@ const HeroSection = () => {
     }, 5000);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [heroImages.length]);
 
   const features = [
     {

@@ -52,7 +52,7 @@ const BookAppointment = () => {
     setFormData(prev => ({ ...prev, [name]: value }));
     
     if (name === 'doctorId' && value) {
-      const doctor = doctors.find(d => d.doctorId === value);
+      const doctor = doctors.find(d => String(d.doctorId) === value);
       setSelectedDoctor(doctor);
     }
   };

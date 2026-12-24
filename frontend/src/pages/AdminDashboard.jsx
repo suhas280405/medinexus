@@ -1,3 +1,5 @@
+import { apiFetch } from '../api/api';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
 import React, { useState, useEffect } from 'react';
 import { Download } from 'lucide-react';
 import {
@@ -66,26 +68,26 @@ const AdminDashboard = () => {
   const fetchDashboardData = async () => {
     // Fetch dashboard stats for analytics
     try {
-      const statsResponse = await fetch('http://localhost:8080/reports/dashboard');
+      const statsResponse = await apiFetch(`${API_BASE_URL}/reports/dashboard`);
       const statsData = await statsResponse.json();
       setDashboardStats(statsData);
-    } catch (e) { setDashboardStats({}); }
+    } catch { setDashboardStats({}); }
 
     // Fetch all payments for analytics tab
     try {
-      const paymentsResponse = await fetch('http://localhost:8080/reports/payments');
+      const paymentsResponse = await apiFetch(`${API_BASE_URL}/reports/payments`);
       const paymentsData = await paymentsResponse.json();
       setPayments(paymentsData);
-    } catch (e) { setPayments([]); }
+    } catch { setPayments([]); }
     setLoading(true);
     try {
       // Fetch users (for Manage Users tab)
-      const usersResponse = await fetch('http://localhost:8080/admin/users');
+      const usersResponse = await apiFetch(`${API_BASE_URL}/admin/users`);
       const usersData = await usersResponse.json();
       setUsers(usersData);
 
       // Fetch doctors
-      const doctorsResponse = await fetch('http://localhost:8080/admin/doctors');
+      const doctorsResponse = await apiFetch(`${API_BASE_URL}/admin/doctors`);
       const doctorsData = await doctorsResponse.json();
       setDoctors(doctorsData);
 
@@ -94,7 +96,7 @@ const AdminDashboard = () => {
       setPatients(patientsData);
 
       // Fetch appointments
-      const appointmentsResponse = await fetch('http://localhost:8080/admin/appointments');
+      const appointmentsResponse = await apiFetch(`${API_BASE_URL}/admin/appointments`);
       const appointmentsData = await appointmentsResponse.json();
       setAppointments(appointmentsData);
 
@@ -117,7 +119,7 @@ const AdminDashboard = () => {
     e.preventDefault();
     setLoading(true);
     try {
-      const response = await fetch('http://localhost:8080/admin/users', {
+      const response = await apiFetch(`${API_BASE_URL}/admin/users`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(userFormData),
@@ -132,7 +134,7 @@ const AdminDashboard = () => {
       } else {
         alert('Error creating user');
       }
-    } catch (error) {
+    } catch {
       alert('Error creating user');
     } finally {
       setLoading(false);
@@ -142,7 +144,7 @@ const AdminDashboard = () => {
   const handleDeleteUser = async (userId) => {
     if (window.confirm('Are you sure you want to delete this user?')) {
       try {
-        const response = await fetch(`http://localhost:8080/admin/users/${userId}`, { method: 'DELETE' });
+        const response = await apiFetch(`${API_BASE_URL}/admin/users/${userId}`, { method: 'DELETE' });
         if (response.ok) {
           setUsers(users.filter(u => u.id !== userId));
           alert('User deleted successfully!');
@@ -150,7 +152,7 @@ const AdminDashboard = () => {
         } else {
           alert('Error deleting user');
         }
-      } catch (error) {
+      } catch {
         alert('Error deleting user');
       }
     }
@@ -163,7 +165,7 @@ const AdminDashboard = () => {
     e.preventDefault();
     setLoading(true);
     try {
-      const response = await fetch('http://localhost:8080/admin/doctors', {
+      const response = await apiFetch(`${API_BASE_URL}/admin/doctors`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -200,7 +202,7 @@ const AdminDashboard = () => {
   const handleDeleteDoctor = async (doctorId) => {
     if (window.confirm('Are you sure you want to delete this doctor?')) {
       try {
-        const response = await fetch(`http://localhost:8080/admin/doctors/${doctorId}`, {
+        const response = await apiFetch(`${API_BASE_URL}/admin/doctors/${doctorId}`, {
           method: 'DELETE',
         });
 
@@ -357,7 +359,6 @@ const AdminDashboard = () => {
                   <label className="block text-sm font-medium text-gray-700">Role
                     <select value={userFormData.role} onChange={e => setUserFormData({ ...userFormData, role: e.target.value })} className="mt-1 block w-full border-gray-300 rounded-md">
                       <option value="PATIENT">Patient</option>
-                      <option value="DOCTOR">Doctor</option>
                       <option value="ADMIN">Admin</option>
                     </select>
                   </label>
@@ -711,7 +712,7 @@ const AdminDashboard = () => {
                             appointmentStatusFilter === 'ALL' || appt.status === appointmentStatusFilter;
                           
                           return matchesSearch && matchesStatus;
-                        }).map((appt, idx) => {
+                        }).map((appt) => {
                           const dateObj = appt.appointmentDate ? new Date(appt.appointmentDate) : null;
                           const date = dateObj ? dateObj.toISOString().split('T')[0] : (appt.date || '');
                           const time = dateObj ? dateObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : (appt.time || '--:--');
@@ -732,13 +733,13 @@ const AdminDashboard = () => {
                                   <div className="flex gap-2">
                                     <Button size="sm" className="bg-green-500 hover:bg-green-600 text-white" onClick={async () => {
                                       // Accept: set status to COMPLETED
-                                      await fetch(`http://localhost:8080/admin/appointments/${appt.id}/status?status=COMPLETED`, { method: 'PUT' });
+                                      await apiFetch(`${API_BASE_URL}/admin/appointments/${appt.id}/status?status=COMPLETED`, { method: 'PUT' });
                                       fetchDashboardData();
                                     }}>Accept</Button>
                                     <Button size="sm" className="bg-red-500 hover:bg-red-600 text-white" onClick={async () => {
                                       const reason = prompt('Enter rejection reason:');
                                       if (!reason) return;
-                                      await fetch(`http://localhost:8080/admin/appointments/${appt.id}/status?status=CANCELLED&reason=${encodeURIComponent(reason)}`, { method: 'PUT' });
+                                      await apiFetch(`${API_BASE_URL}/admin/appointments/${appt.id}/status?status=CANCELLED&reason=${encodeURIComponent(reason)}`, { method: 'PUT' });
                                       fetchDashboardData();
                                     }}>Reject</Button>
                                   </div>

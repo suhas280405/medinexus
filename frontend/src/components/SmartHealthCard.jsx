@@ -7,8 +7,8 @@ import html2canvas from 'html2canvas';
 const SmartHealthCard = ({ patient }) => {
   const [isDownloading, setIsDownloading] = useState(false);
 
-  // Generate QR code URL with patient UUID
-  const qrCodeUrl = `https://mediway.lk/patient/${patient.uuid}`;
+  // A QR link opens the authenticated profile; it never grants access to a patient record.
+  const qrCodeUrl = `${window.location.origin}/profile`;
 
   const handleDownloadCard = async () => {
     setIsDownloading(true);
@@ -188,7 +188,7 @@ const SmartHealthCard = ({ patient }) => {
                   bgColor="#ffffff"
                 />
               </div>
-              <p style={{ color: 'rgba(255,255,255,0.80)', fontSize: '0.75rem', textAlign: 'center', marginTop: '0.75rem' }}>Scan for patient details</p>
+              <p style={{ color: 'rgba(255,255,255,0.80)', fontSize: '0.75rem', textAlign: 'center', marginTop: '0.75rem' }}>Sign in to view your profile</p>
             </div>
           </div>
 

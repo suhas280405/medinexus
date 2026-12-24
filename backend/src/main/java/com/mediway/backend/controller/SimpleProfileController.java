@@ -30,7 +30,9 @@ import com.google.zxing.qrcode.QRCodeWriter;
 import com.mediway.backend.entity.User;
 import com.mediway.backend.repository.UserRepository;
 
+// Retained solely for historical standalone tests. Never enable this profile in the application.
 @RestController
+@org.springframework.context.annotation.Profile("legacy-controller-tests")
 @RequestMapping("/profile")
 public class SimpleProfileController {
 

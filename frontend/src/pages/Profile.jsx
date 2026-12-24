@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   User, Mail, Phone, Calendar, QrCode, Edit2, Save, X, Download, 
@@ -45,15 +45,7 @@ const Profile = () => {
     confirmPassword: ''
   });
 
-  useEffect(() => {
-    fetchProfile();
-    if (user?.role === 'PATIENT') {
-      fetchQRCode();
-      fetchMedicalRecords();
-    }
-  }, [user]);
-
-  const fetchMedicalRecords = async () => {
+  const fetchMedicalRecords = useCallback(async () => {
     try {
       // Assumes backend endpoint for patient medical records
       const response = await api.get(`/api/medical-records/patient/${user.id}`);
@@ -62,7 +54,17 @@ const Profile = () => {
       setMedicalRecords([]);
       console.error('Error fetching medical records:', error);
     }
-  };
+  }, [user]);
+
+  useEffect(() => {
+    fetchProfile();
+    if (user?.role === 'PATIENT') {
+      fetchQRCode();
+      fetchMedicalRecords();
+    }
+  }, [user, fetchMedicalRecords]);
+
+
 
   const fetchProfile = async () => {
     try {
@@ -149,13 +151,13 @@ const Profile = () => {
       return;
     }
 
-    if (passwordData.newPassword.length < 6) {
-      alert('Password must be at least 6 characters long!');
+    if (passwordData.newPassword.length < 8) {
+      alert('Password must be at least 8 characters long!');
       return;
     }
 
     try {
-      const response = await api.post('/profile/change-password', {
+      const response = await api.post('/auth/change-password', {
         currentPassword: passwordData.currentPassword,
         newPassword: passwordData.newPassword
       });
@@ -164,6 +166,7 @@ const Profile = () => {
         alert('Password changed successfully!');
         setShowPasswordModal(false);
         setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
+        window.dispatchEvent(new Event('session-expired'));
       }
     } catch (error) {
       console.error('Error changing password:', error);

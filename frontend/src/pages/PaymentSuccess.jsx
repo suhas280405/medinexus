@@ -16,7 +16,6 @@ function PaymentSuccess() {
       try {
         // Get payment ID and token from URL params or session storage
         const paymentId = searchParams.get('paymentId') || sessionStorage.getItem('pendingPaymentId');
-        const appointmentId = searchParams.get('appointmentId') || sessionStorage.getItem('pendingAppointmentId');
         const token = searchParams.get('token') || sessionStorage.getItem('paypalToken');
         const payerId = searchParams.get('PayerID') || sessionStorage.getItem('paypalPayerId');
 

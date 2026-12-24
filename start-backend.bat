@@ -1,3 +1,5 @@
 @echo off
-cd /d F:\MediWay\backend
-.\mvnw.cmd spring-boot:run
+setlocal
+cd /d "%~dp0backend"
+call mvnw.cmd spring-boot:run
+exit /b %errorlevel%

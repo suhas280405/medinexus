@@ -3,12 +3,7 @@ import { motion, useInView } from 'framer-motion';
 import { gsap } from 'gsap';
 import { Users, Building2, Award, FlaskConical } from 'lucide-react';
 
-const StatsSection = () => {
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: "-100px" });
-  const numbersRef = useRef([]);
-
-  const stats = [
+const stats = [
     { 
       icon: <Users className="w-12 h-12" />, 
       number: 85, 
@@ -34,6 +29,13 @@ const StatsSection = () => {
       color: 'from-orange-500 to-red-500'
     }
   ];
+
+const StatsSection = () => {
+  const ref = useRef(null);
+  const isInView = useInView(ref, { once: true, margin: "-100px" });
+  const numbersRef = useRef([]);
+
+
 
   useEffect(() => {
     if (isInView) {

@@ -1,54 +1,37 @@
 import axios from 'axios';
 
-// Create axios instance with base configuration
-const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080',
-  headers: {
-    'Content-Type': 'application/json',
-  },
+const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+let csrfRequest;
+export function resetCsrf() { csrfRequest = undefined; }
+async function csrf() {
+  csrfRequest ||= axios.get(`${baseURL}/auth/csrf`, { withCredentials: true })
+    .then(response => response.data.token).catch(error => { resetCsrf(); throw error; });
+  return csrfRequest;
+}
+const api = axios.create({ baseURL, withCredentials: true, headers: { 'Content-Type': 'application/json' } });
+api.interceptors.request.use(async config => {
+  // Identity is supplied exclusively by the HttpOnly session cookie.
+  delete config.headers['X-User-Id'];
+  if (!['get', 'head', 'options'].includes((config.method || 'get').toLowerCase())) {
+    config.headers['X-CSRF-TOKEN'] = await csrf();
+  }
+  return config;
 });
-
-// Request interceptor to add auth token and user ID
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('mediway_token');
-    const userStr = localStorage.getItem('mediway_user');
-    
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    
-    // Add user ID to headers for backend to identify current user
-    if (userStr) {
-      try {
-        const user = JSON.parse(userStr);
-        if (user && user.id) {
-          config.headers['X-User-Id'] = user.id;
-        }
-      } catch (e) {
-        console.error('Error parsing user from localStorage:', e);
-      }
-    }
-    
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
+api.interceptors.response.use(response => response, error => {
+  if (error.response?.status === 401 && !error.config?.url?.startsWith('/auth/')) {
+    window.dispatchEvent(new Event('session-expired'));
   }
-);
-
-// Response interceptor to handle errors
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      // Unauthorized - clear local storage and redirect to login
-      localStorage.removeItem('mediway_token');
-      localStorage.removeItem('mediway_user');
-      window.location.href = '/login';
-    }
-    return Promise.reject(error);
+  if (error.response?.status === 403) resetCsrf();
+  return Promise.reject(error);
+});
+// Compatibility for the reports/admin screens while preserving fetch's Response API.
+export async function apiFetch(url, options = {}) {
+  const headers = { ...options.headers };
+  if (!['GET', 'HEAD', 'OPTIONS'].includes((options.method || 'GET').toUpperCase())) {
+    headers['X-CSRF-TOKEN'] = await csrf();
   }
-);
-
+  const response = await fetch(url, { ...options, credentials: 'include', headers });
+  if (response.status === 401) window.dispatchEvent(new Event('session-expired'));
+  return response;
+}
 export default api;

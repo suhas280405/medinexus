@@ -275,10 +275,10 @@ class PatientServiceTest {
         verify(userRepository).findById(largeId);
     }
 
-    // Positive: Register patient with DOCTOR role
+    // Public registration cannot assign the DOCTOR role
     @Test
-    @DisplayName("Should register patient with DOCTOR role")
-    void register_DoctorRole_SavesCorrectly() {
+    @DisplayName("Should force patient role for public registration")
+    void register_DoctorRole_IsForcedToPatient() {
         // Given
         testRegisterRequest.setRole(User.Role.DOCTOR);
         when(userRepository.save(any(User.class))).thenReturn(testUser);
@@ -288,7 +288,7 @@ class PatientServiceTest {
 
         // Then
         assertTrue(result.isSuccess());
-        verify(userRepository).save(argThat(user -> user.getRole() == User.Role.DOCTOR));
+        verify(userRepository).save(argThat(user -> user.getRole() == User.Role.PATIENT));
     }
 
     // Positive: Login with different user roles

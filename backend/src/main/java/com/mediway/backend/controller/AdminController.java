@@ -21,7 +21,9 @@ import com.mediway.backend.entity.Doctor;
 import com.mediway.backend.entity.User;
 import com.mediway.backend.service.AdminService;
 
+// Retained solely for historical standalone tests. Never enable this profile in the application.
 @RestController
+@org.springframework.context.annotation.Profile("legacy-controller-tests")
 @RequestMapping("")
 public class AdminController {
 

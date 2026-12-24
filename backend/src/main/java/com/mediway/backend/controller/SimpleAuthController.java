@@ -19,7 +19,9 @@ import com.mediway.backend.repository.AdminRepository;
 import com.mediway.backend.repository.DoctorRepository;
 import com.mediway.backend.repository.UserRepository;
 
+// Retained solely for historical standalone tests. Never enable this profile in the application.
 @RestController
+@org.springframework.context.annotation.Profile("legacy-controller-tests")
 @RequestMapping("/auth")
 public class SimpleAuthController {
 

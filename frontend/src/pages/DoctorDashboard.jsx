@@ -83,7 +83,7 @@ const DoctorDashboard = () => {
 
   const fetchDashboardData = useCallback(async () => {
     setLoading(true);
-    const doctorId = user?.id || 1;
+    const doctorId = user?.id;
     try {
       // 1. Fetch doctor profile
       try {
@@ -96,9 +96,7 @@ const DoctorDashboard = () => {
       // 2. Fetch appointments for this doctor
       let appointmentsData = [];
       try {
-        const appointmentsResponse = await api.get(`/doctors/${doctorId}/appointments`, {
-          headers: { 'X-User-Id': doctorId }
-        });
+        const appointmentsResponse = await api.get(`/doctors/${doctorId}/appointments`);
         if (Array.isArray(appointmentsResponse.data)) {
           appointmentsData = appointmentsResponse.data;
         }
@@ -195,7 +193,7 @@ const DoctorDashboard = () => {
     try {
       const payload = {
         patientId: Number(formData.patientId),
-        doctorId: user?.id || 1,
+        doctorId: user?.id,
         appointmentId: formData.appointmentId ? Number(formData.appointmentId) : null,
         diagnosis: formData.diagnosis,
         treatment: formData.treatment,
@@ -204,7 +202,7 @@ const DoctorDashboard = () => {
         recordDate: new Date().toISOString()
       };
 
-      const response = await api.post('/medical-records', payload);
+      await api.post('/medical-records', payload);
       showToast('Clinical medical record created successfully!');
       setShowCreateModal(false);
       resetForm();

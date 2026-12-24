@@ -21,8 +21,8 @@ const Navbar = () => {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    try { await logout(); } catch { return; }
     navigate('/login');
     setIsMobileMenuOpen(false);
   };

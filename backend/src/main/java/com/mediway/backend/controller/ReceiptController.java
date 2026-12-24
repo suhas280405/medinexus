@@ -74,16 +74,11 @@ public class ReceiptController {
                 userId = 1L; // Default for testing
             }
 
-            // Check if receipt already exists
             if (receiptRepository.existsByPaymentId(paymentId)) {
-                Optional<Receipt> existingReceipt = receiptRepository.findByPaymentId(paymentId);
-                return ResponseEntity.ok(Map.of(
-                    "success", true,
-                    "message", "Receipt already exists",
-                    "receipt", existingReceipt.get()
-                ));
+                var existing=receiptRepository.findByPaymentId(paymentId).orElseThrow();
+                if (!existing.getUserId().equals(userId)) return ResponseEntity.status(403).body(Map.of("message","Access denied"));
+                return ResponseEntity.ok(Map.of("success",true,"message","Receipt already exists","receipt",existing));
             }
-
             // Get payment details
             Optional<Payment> paymentOpt = paymentRepository.findById(paymentId);
             if (paymentOpt.isEmpty()) {

@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Optional;
 
-@Service
+// Legacy account lookup is retained for standalone tests only.
 public class CustomUserDetailsService implements UserDetailsService {
 
     @Autowired

@@ -44,7 +44,7 @@ function App() {
             <Route
               path="/admin/dashboard"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute roles={["ADMIN"]}>
                   <AdminDashboard />
                 </ProtectedRoute>
               }
@@ -52,7 +52,7 @@ function App() {
             <Route
               path="/doctor/dashboard"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute roles={["DOCTOR"]}>
                   <DoctorDashboard />
                 </ProtectedRoute>
               }
@@ -60,7 +60,7 @@ function App() {
             <Route
               path="/appointments"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute roles={["PATIENT"]}>
                   <Appointments />
                 </ProtectedRoute>
               }
@@ -68,7 +68,7 @@ function App() {
             <Route
               path="/book-appointment"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute roles={["PATIENT"]}>
                   <BookAppointment />
                 </ProtectedRoute>
               }
@@ -76,28 +76,28 @@ function App() {
             <Route
               path="/payments"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute roles={["PATIENT"]}>
                   <Payments />
                 </ProtectedRoute>
               }
             />
             <Route
               path="/paypal-checkout"
-              element={<PayPalCheckout />}
+              element={<ProtectedRoute roles={["PATIENT"]}><PayPalCheckout /></ProtectedRoute>}
             />
             <Route
               path="/payment-success"
-              element={<PaymentSuccess />}
+              element={<ProtectedRoute roles={["PATIENT"]}><PaymentSuccess /></ProtectedRoute>}
             />
             <Route
               path="/payment-cancel"
-              element={<PaymentCancel />}
+              element={<ProtectedRoute roles={["PATIENT"]}><PaymentCancel /></ProtectedRoute>}
             />
             {/* Reports route only for admin */}
             <Route
               path="/reports"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute roles={["ADMIN"]}>
                   <Reports />
                 </ProtectedRoute>
               }
@@ -105,7 +105,7 @@ function App() {
             <Route
               path="/profile"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute roles={["PATIENT"]}>
                   <Profile />
                 </ProtectedRoute>
               }

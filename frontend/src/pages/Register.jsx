@@ -6,7 +6,6 @@ import { Input } from '../components/ui/input';
 import { Button } from '../components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
 import api from '../api/api';
-import { endpoints } from '../api/endpoints';
 
 const Register = () => {
   const navigate = useNavigate();
@@ -48,8 +47,8 @@ const Register = () => {
     if (!formData.role) newErrors.role = 'Please select a role';
     if (!formData.password) {
       newErrors.password = 'Password is required';
-    } else if (formData.password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
+    } else if (formData.password.length < 8) {
+      newErrors.password = 'Password must be at least 8 characters';
     }
     if (formData.password !== formData.confirmPassword) {
       newErrors.confirmPassword = 'Passwords do not match';
@@ -68,7 +67,7 @@ const Register = () => {
 
     try {
       // Call backend API
-      const response = await api.post('/patients/register', {
+      const response = await api.post('/auth/register', {
         fullName: formData.name,
         email: formData.email,
         phone: formData.phone,

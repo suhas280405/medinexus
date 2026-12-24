@@ -5,12 +5,10 @@ import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card'
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
-import { useAuth } from '../hooks/useAuth';
 import api from '../api/api';
 import { endpoints } from '../api/endpoints';
 
 const Payments = () => {
-  const { user } = useAuth();
   const [payments, setPayments] = useState([]);
   const [receipts, setReceipts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -78,7 +76,6 @@ const Payments = () => {
       let receiptResponse;
       try {
         receiptResponse = await api.get(`/payments/receipt/payment/${paymentId}`, {
-          headers: { 'X-User-Id': user?.id }
         });
       } catch (error) {
         console.log('Receipt not found, attempting to generate...');
@@ -86,7 +83,6 @@ const Payments = () => {
           // Receipt doesn't exist, generate it first
           try {
             const generateResponse = await api.post(`/payments/${paymentId}/generate-receipt`, {}, {
-              headers: { 'X-User-Id': user?.id }
             });
             
             if (generateResponse.data.success) {
@@ -118,7 +114,6 @@ const Payments = () => {
       // Download the PDF
       const response = await api.get(`/payments/receipt/${receiptNumber}/pdf`, {
         responseType: 'blob',
-        headers: { 'X-User-Id': user?.id }
       });
       
       if (response.data.size === 0) {
@@ -167,7 +162,6 @@ const Payments = () => {
       
       const response = await api.get(`/payments/receipt/${receiptNumber}/pdf`, {
         responseType: 'blob',
-        headers: { 'X-User-Id': user?.id }
       });
       
       if (response.data.size === 0) {

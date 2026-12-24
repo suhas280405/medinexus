@@ -1,0 +1,12 @@
+DB_URL=jdbc:mysql://127.0.0.1:3306/mediway_dev2
+DB_USERNAME=mediway_dev2
+DB_PASSWORD=replace-with-your-local-password
+# Optional: sandbox credentials; local checkout is simulated by default.
+# PAYPAL_CLIENT_ID=
+# PAYPAL_CLIENT_SECRET=
+# PAYPAL_SIMULATED=false
+
+# First start only, when accounts is empty; remove these after provisioning:
+# app.bootstrap-admin.enabled=true
+# BOOTSTRAP_ADMIN_EMAIL=your-admin@example.org
+# BOOTSTRAP_ADMIN_PASSWORD=choose-a-new-local-password

@@ -1,51 +1,63 @@
 package com.mediway.backend.config;
 
-import java.util.Arrays;
-
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
+import com.mediway.backend.account.AccountService;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.*;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.*;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.web.cors.CorsConfiguration;
-import org.springframework.web.cors.CorsConfigurationSource;
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.web.cors.*;
 
 @Configuration
-@EnableWebSecurity
+@EnableMethodSecurity
 public class SimpleSecurityConfig {
-
-    @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        http
-            .csrf(csrf -> csrf.disable())
-            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-            .authorizeHttpRequests(authz -> authz.anyRequest().permitAll());
-        
+    @Value("${app.frontend-url:http://localhost:5173}") private String frontendUrl;
+    @Bean public BCryptPasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
+    @Bean public HttpSessionSecurityContextRepository contextRepository() { return new HttpSessionSecurityContextRepository(); }
+    @Bean public org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository csrfTokens() { return new org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository(); }
+    @Bean public AuthenticationManager authenticationManager(AccountService accounts, BCryptPasswordEncoder encoder) {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
+        provider.setUserDetailsService(accounts::loadPrincipal);
+        provider.setPasswordEncoder(encoder);
+        return new ProviderManager(provider);
+    }
+    @Bean public SecurityFilterChain filterChain(HttpSecurity http, HttpSessionSecurityContextRepository contexts, com.mediway.backend.account.AccountRepository accounts, org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository csrfTokens) throws Exception {
+        http.cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+            .securityContext(context -> context.securityContextRepository(contexts).requireExplicitSave(true))
+            .requestCache(cache -> cache.disable())
+            .formLogin(form -> form.disable()).httpBasic(basic -> basic.disable())
+            .exceptionHandling(errors -> errors
+                .authenticationEntryPoint((req,res,e) -> { res.setStatus(401); res.setContentType("application/json"); res.getWriter().write("{\"message\":\"Authentication required\"}"); })
+                .accessDeniedHandler((req,res,e) -> { res.setStatus(403); res.setContentType("application/json"); res.getWriter().write("{\"message\":\"Access denied\"}"); }))
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/auth/csrf", "/actuator/health", "/error").permitAll()
+                .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login").permitAll()
+                .requestMatchers("/patients/login", "/patients/register", "/doctors/login", "/admin/login", "/auth/doctor-login", "/auth/admin-login").denyAll()
+                .requestMatchers(HttpMethod.GET, "/doctors", "/doctors/{id}", "/appointments/doctors", "/appointments/doctors/{id}").permitAll()
+                .requestMatchers("/auth/me", "/auth/logout", "/auth/change-password").authenticated()
+                .requestMatchers("/admin/**", "/reports/**").hasRole("ADMIN")
+                .requestMatchers("/paypal/**", "/payments/**", "/profile/**").hasRole("PATIENT")
+                .requestMatchers("/appointments/**", "/appointments", "/medical-records/**", "/medical-records", "/api/medical-records/**", "/api/medical-records", "/patients/**", "/patients", "/api/patients/**", "/doctors/*/appointments").authenticated()
+                .anyRequest().denyAll())
+            .addFilterAfter(new VerifiedIdentityFilter(accounts), AnonymousAuthenticationFilter.class)
+            .logout(logout -> logout.disable());
         return http.build();
     }
-
-    @Bean
-    public BCryptPasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
-    }
-
-    @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(Arrays.asList(
-            "http://localhost:5173",
-            "http://localhost:5174",
-            "http://localhost:5175",
-            "https://desultory-uncommutatively-shawnda.ngrok-free.dev"
-        ));
-        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(Arrays.asList("*"));
-        configuration.setAllowCredentials(true);
-
+    @Bean public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration cors = new CorsConfiguration();
+        cors.setAllowedOrigins(java.util.List.of(frontendUrl));
+        cors.setAllowedMethods(java.util.List.of("GET","POST","PUT","DELETE","OPTIONS"));
+        cors.setAllowedHeaders(java.util.List.of("Content-Type","X-CSRF-TOKEN"));
+        cors.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
-        return source;
+        source.registerCorsConfiguration("/**", cors); return source;
     }
 }
