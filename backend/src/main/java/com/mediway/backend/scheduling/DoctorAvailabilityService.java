@@ -85,6 +85,8 @@ public class DoctorAvailabilityService {
             AccountPrincipal caller, Long doctorId, UpdateDoctorAvailabilityRequest request) {
         access.require(access.admin(caller)
                 || (caller.role() == Account.Role.DOCTOR && doctorId.equals(caller.profileId())));
+        doctors.findByIdForUpdate(doctorId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor not found"));
         requireDoctorExists(doctorId);
 
         Map<DayOfWeek, AvailabilityRuleDto> requestedByDay = new EnumMap<>(DayOfWeek.class);
@@ -166,16 +168,15 @@ public class DoctorAvailabilityService {
             throw new IllegalArgumentException("Doctor is not scheduled to work on " + date.getDayOfWeek());
         }
         int duration = rule.slotDurationMinutes();
-        LocalTime slotEndLocal = requestedTime.plusMinutes(duration);
+        LocalDateTime slotStart = LocalDateTime.of(date, requestedTime);
         long minutesFromOpen = Duration.between(rule.startTime(), requestedTime).toMinutes();
         if (requestedTime.isBefore(rule.startTime())
-                || slotEndLocal.isAfter(rule.endTime())
+                || slotStart.plusMinutes(duration).isAfter(date.atTime(rule.endTime()))
                 || minutesFromOpen % duration != 0) {
             throw new IllegalArgumentException(
                     "Appointment time must align with a " + duration + "-minute slot between "
                             + rule.startTime().format(HH_MM) + " and " + rule.endTime().format(HH_MM));
         }
-        LocalDateTime slotStart = LocalDateTime.of(date, requestedTime);
         if (!slotStart.isAfter(nowInClinic())) {
             throw new IllegalArgumentException("Appointment must be in the future");
         }
@@ -189,16 +190,13 @@ public class DoctorAvailabilityService {
         }
         LocalDateTime dayStart = date.atStartOfDay();
         LocalDateTime dayEnd = date.plusDays(1).atStartOfDay();
-        Map<LocalDateTime, AppointmentSlot> existingByStart = slots
-                .findByDoctorIdAndSlotStartBetweenOrderBySlotStartAsc(doctorId, dayStart, dayEnd)
-                .stream()
-                .collect(Collectors.toMap(AppointmentSlot::getSlotStart, Function.identity(), (a, b) -> a));
+        List<AppointmentSlot> occupied = slots.occupiedDuring(doctorId, dayStart, dayEnd);
 
         LocalDateTime now = nowInClinic();
         int duration = rule.slotDurationMinutes();
         List<SlotView> result = new ArrayList<>();
         LocalTime cursor = rule.startTime();
-        while (!cursor.plusMinutes(duration).isAfter(rule.endTime())) {
+        while (Duration.between(cursor, rule.endTime()).toMinutes() >= duration) {
             LocalDateTime start = LocalDateTime.of(date, cursor);
             LocalDateTime end = start.plusMinutes(duration);
             String status;
@@ -210,8 +208,10 @@ public class DoctorAvailabilityService {
                 status = "UNAVAILABLE";
                 bookable = false;
             } else {
-                AppointmentSlot materialized = existingByStart.get(start);
-                if (materialized != null && materialized.getStatus() != AppointmentSlot.Status.AVAILABLE) {
+                AppointmentSlot materialized = occupied.stream()
+                        .filter(slot -> slot.getSlotStart().isBefore(end) && slot.getSlotEnd().isAfter(start))
+                        .findFirst().orElse(null);
+                if (materialized != null) {
                     status = materialized.getStatus().name();
                     bookable = false;
                 } else {
@@ -288,7 +288,7 @@ public class DoctorAvailabilityService {
         if (!rule.endTime().isAfter(rule.startTime())) {
             throw new IllegalArgumentException("Schedule end time must be after start time for " + rule.dayOfWeek());
         }
-        if (rule.active() && rule.startTime().plusMinutes(rule.slotDurationMinutes()).isAfter(rule.endTime())) {
+        if (rule.active() && Duration.between(rule.startTime(), rule.endTime()).toMinutes() < rule.slotDurationMinutes()) {
             throw new IllegalArgumentException("Schedule window is shorter than one slot on " + rule.dayOfWeek());
         }
     }

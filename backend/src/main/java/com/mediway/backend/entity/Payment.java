@@ -174,6 +174,7 @@ public class Payment {
         NONE,
         PROVIDER_CAPTURED_LOCAL_PENDING,
         RECONCILED,
-        PROVIDER_FAILED
+        PROVIDER_FAILED,
+        EXECUTING
     }
 }

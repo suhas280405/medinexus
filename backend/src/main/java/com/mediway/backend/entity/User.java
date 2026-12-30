@@ -44,7 +44,7 @@ public class User {
     @Column(name = "blood_type", length = 5)
     private String bloodType;
 
-    @Column(name = "profile_picture", length = 500)
+    @Column(name = "profile_picture", length = org.hibernate.Length.LONG32)
     private String profilePicture;
 
     @Column(length = 500)

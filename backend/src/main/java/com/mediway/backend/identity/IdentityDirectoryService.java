@@ -89,6 +89,10 @@ public class IdentityDirectoryService {
         if (access.admin(caller)) {
             return patients.findAll(pageable).map(PatientProfileResponse::from);
         }
+        if (caller.role() == Account.Role.PATIENT) {
+            List<PatientProfileResponse> own = pageable.getOffset() == 0 ? listPatients(caller) : List.of();
+            return new org.springframework.data.domain.PageImpl<>(own, pageable, 1);
+        }
         if (caller.role() == Account.Role.DOCTOR) {
             return patients.findPatientsTreatedByDoctor(caller.profileId(), Appointment.Status.CANCELLED, pageable)
                     .map(PatientProfileResponse::from);

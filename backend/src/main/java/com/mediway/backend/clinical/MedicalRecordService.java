@@ -14,6 +14,7 @@ import com.mediway.backend.scheduling.SchedulingConflictException;
 import com.mediway.backend.security.AccessPolicy;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -109,7 +110,8 @@ public class MedicalRecordService {
         Long resolvedPatientId = input.patientId();
         Appointment linkedAppointment = null;
         if (input.appointmentId() != null) {
-            linkedAppointment = access.appointment(caller, input.appointmentId());
+            // Serialize saves even when the appointment has no record yet.
+            linkedAppointment = access.appointmentForUpdate(caller, input.appointmentId());
             if (linkedAppointment.getStatus() == Appointment.Status.CANCELLED) {
                 throw new SchedulingConflictException(
                         "Cannot record clinical consultation against a cancelled appointment",
@@ -122,6 +124,24 @@ public class MedicalRecordService {
                     && linkedAppointment.getDoctorId().equals(caller.profileId()));
         }
         access.require(resolvedPatientId != null && access.treats(caller, resolvedPatientId));
+
+        if (linkedAppointment != null) {
+            List<MedicalRecord> active = records.findByAppointmentIdAndVoidedFalseOrderByIdAsc(input.appointmentId());
+            if (!active.isEmpty()) {
+                MedicalRecord existing = active.get(0);
+                access.require(existing.getDoctorId().equals(caller.profileId())
+                        && existing.getPatientId().equals(resolvedPatientId));
+                if (active.size() == 1 && Objects.equals(existing.getDiagnosis(), input.diagnosis())
+                        && Objects.equals(existing.getTreatment(), input.treatment())
+                        && Objects.equals(existing.getPrescription(), input.prescription())
+                        && Objects.equals(existing.getNotes(), input.notes())) {
+                    return new MedicalRecordMutationResponse(true, MedicalRecordResponse.from(existing));
+                }
+                throw new SchedulingConflictException(
+                        "This appointment already has a record. Open it to make corrections.",
+                        "RECORD_ALREADY_EXISTS");
+            }
+        }
 
         LocalDateTime now = LocalDateTime.now();
         MedicalRecord record = new MedicalRecord(

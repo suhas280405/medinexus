@@ -40,7 +40,7 @@ public class PayPalConfig {
             // Only create API context if we have valid credentials
             if (clientId == null || clientId.trim().isEmpty() ||
                 clientSecret == null || clientSecret.trim().isEmpty()) {
-                log.warn("PayPal credentials not configured, PayPal integration will use simulated mode");
+                log.warn("PayPal credentials not configured; sandbox checkout is unavailable");
                 return null;
             }
 
@@ -54,7 +54,7 @@ public class PayPalConfig {
             return context;
         } catch (Exception e) {
             log.error("Failed to initialize PayPal API Context: {}", e.getMessage());
-            log.warn("PayPal integration will use simulated mode due to configuration error");
+            log.warn("PayPal API context is unavailable");
             return null;
         }
     }

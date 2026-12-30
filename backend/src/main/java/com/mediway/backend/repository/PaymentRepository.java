@@ -39,10 +39,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Payment> findByStatus(Payment.Status status);
     long countByStatus(Payment.Status status);
 
-    @Query("SELECT FUNCTION('DATE_FORMAT', p.paymentDate, '%Y-%m'), COALESCE(SUM(p.amount), 0) " +
+    @Query("SELECT format(p.paymentDate as 'yyyy-MM'), COALESCE(SUM(p.amount), 0) " +
            "FROM Payment p WHERE p.status = com.mediway.backend.entity.Payment$Status.COMPLETED AND p.paymentDate IS NOT NULL " +
-           "GROUP BY FUNCTION('DATE_FORMAT', p.paymentDate, '%Y-%m') " +
-           "ORDER BY FUNCTION('DATE_FORMAT', p.paymentDate, '%Y-%m') ASC")
+           "GROUP BY format(p.paymentDate as 'yyyy-MM') " +
+           "ORDER BY format(p.paymentDate as 'yyyy-MM') ASC")
     List<Object[]> sumCompletedRevenueByMonth();
 
     @Query("SELECT p.userId, COALESCE(SUM(p.amount), 0) " +
@@ -56,8 +56,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
            "GROUP BY a.doctorId")
     List<Object[]> sumCompletedRevenueByDoctor();
 
-    @Query("SELECT FUNCTION('DATE', p.paymentDate), COUNT(p) " +
+    @Query("SELECT cast(p.paymentDate as LocalDate), COUNT(p) " +
            "FROM Payment p WHERE p.status = com.mediway.backend.entity.Payment$Status.PENDING AND p.paymentDate >= :since " +
-           "GROUP BY FUNCTION('DATE', p.paymentDate)")
+           "GROUP BY cast(p.paymentDate as LocalDate)")
     List<Object[]> countPendingPaymentsSince(@Param("since") LocalDateTime since);
 }

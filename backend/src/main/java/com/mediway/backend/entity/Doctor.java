@@ -9,7 +9,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Lob;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
@@ -35,7 +34,7 @@ public class Doctor {
     @Column(nullable = false)
     private Boolean available = true;
 
-    @Lob
+    @Column(length = org.hibernate.Length.LONG32)
     private byte[] photo;
 
     @Column(length = 100)

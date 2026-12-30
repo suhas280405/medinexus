@@ -131,7 +131,7 @@ public class PayPalSandboxGateway implements PaymentGateway {
     private APIContext configuredContext() {
         if (paypalClientId == null || paypalClientId.isBlank()
                 || paypalClientSecret == null || paypalClientSecret.isBlank()
-                || !("sandbox".equalsIgnoreCase(paypalMode) || "live".equalsIgnoreCase(paypalMode))) {
+                || !"sandbox".equalsIgnoreCase(paypalMode)) {
             throw new BillingIntegrationException(
                     "PayPal sandbox credentials are not configured", "PROVIDER_NOT_CONFIGURED");
         }

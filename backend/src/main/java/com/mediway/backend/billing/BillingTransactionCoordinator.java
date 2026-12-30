@@ -15,6 +15,7 @@ import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -51,14 +52,14 @@ public class BillingTransactionCoordinator {
         this.access = access;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PreparedPendingPayment preparePendingPayment(
             AccountPrincipal caller,
             Long appointmentId,
             BigDecimal consultationFee,
             String currency,
             Payment.ProviderMode mode) {
-        Appointment appointment = access.appointment(caller, appointmentId);
+        Appointment appointment = lockAppointment(caller, appointmentId);
         access.require(appointment.getPatientId().equals(caller.profileId()));
 
         if (appointment.getStatus() == Appointment.Status.CANCELLED) {
@@ -73,6 +74,9 @@ public class BillingTransactionCoordinator {
 
         Optional<Payment> reusable = payments.findFirstByUserIdAndAppointmentIdAndStatusAndProviderModeOrderByIdDesc(
                 caller.profileId(), appointmentId, Payment.Status.PENDING, mode);
+        if (reusable.isPresent() && reusable.get().getReconciliationStatus() != Payment.ReconciliationStatus.NONE) {
+            throw new SchedulingConflictException("A payment is already being processed", "PAYMENT_IN_PROGRESS");
+        }
         if (reusable.isPresent()
                 && reusable.get().getPaypalPaymentId() != null
                 && !reusable.get().getPaypalPaymentId().isBlank()
@@ -113,7 +117,8 @@ public class BillingTransactionCoordinator {
     @Transactional
     public PreparedExecution prepareExecution(AccountPrincipal caller, String rawIdentifier, boolean isToken) {
         Payment loaded = resolveLockedPayment(rawIdentifier, isToken);
-        verifyOwnership(caller, loaded);
+        access.require(loaded.getUserId().equals(caller.profileId()));
+        Appointment appointment = lockAppointment(caller, loaded.getAppointmentId());
 
         if (loaded.getStatus() == Payment.Status.COMPLETED) {
             ReceiptResponse receipt = receipts.ensureReceiptForCompletedPayment(caller, loaded);
@@ -134,6 +139,14 @@ public class BillingTransactionCoordinator {
                     "PAYMENT_ALREADY_FAILED");
         }
 
+        if (loaded.getReconciliationStatus() == Payment.ReconciliationStatus.EXECUTING) {
+            throw new SchedulingConflictException("Payment execution is in progress", "PAYMENT_IN_PROGRESS");
+        }
+        if (appointment.getStatus() == Appointment.Status.CANCELLED) {
+            throw new SchedulingConflictException("Cannot pay for a cancelled appointment", "APPOINTMENT_CANCELLED");
+        }
+        loaded.setReconciliationStatus(Payment.ReconciliationStatus.EXECUTING);
+        payments.save(loaded);
         return new PreparedExecution(loaded, false, false);
     }
 
@@ -204,16 +217,6 @@ public class BillingTransactionCoordinator {
         payment.setUpdatedAt(LocalDateTime.now());
         Payment saved = payments.save(payment);
 
-        if (saved.getAppointmentId() != null) {
-            appointments.findById(saved.getAppointmentId()).ifPresent(appt -> {
-                if (appt.getStatus() == Appointment.Status.SCHEDULED) {
-                    appt.setStatus(Appointment.Status.COMPLETED);
-                    appt.setUpdatedAt(LocalDateTime.now());
-                    appointments.save(appt);
-                }
-            });
-        }
-
         ReceiptResponse receipt = receipts.ensureReceiptForCompletedPayment(actor, saved);
         audit.record(actor, auditAction,
                 "PAYMENT", saved.getId(), "SUCCESS",
@@ -232,6 +235,9 @@ public class BillingTransactionCoordinator {
             throw new SchedulingConflictException(
                     "Completed payments cannot be cancelled",
                     "PAYMENT_ALREADY_COMPLETED");
+        }
+        if (payment.getReconciliationStatus() == Payment.ReconciliationStatus.EXECUTING) {
+            throw new SchedulingConflictException("Payment execution is in progress", "PAYMENT_IN_PROGRESS");
         }
         if (payment.getReconciliationStatus() == Payment.ReconciliationStatus.PROVIDER_CAPTURED_LOCAL_PENDING) {
             throw new SchedulingConflictException(
@@ -264,6 +270,13 @@ public class BillingTransactionCoordinator {
             return payments.findByPaypalPaymentIdForUpdate(rawIdentifier)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         }
+    }
+
+    private Appointment lockAppointment(AccountPrincipal caller, Long appointmentId) {
+        Appointment appointment = appointments.findByIdForUpdate(appointmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        access.requireAppointment(caller, appointment);
+        return appointment;
     }
 
     private void verifyOwnership(AccountPrincipal caller, Payment payment) {

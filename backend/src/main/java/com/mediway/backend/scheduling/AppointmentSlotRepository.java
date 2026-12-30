@@ -11,8 +11,11 @@ import org.springframework.data.repository.query.Param;
 public interface AppointmentSlotRepository extends JpaRepository<AppointmentSlot, Long> {
     Optional<AppointmentSlot> findByDoctorIdAndSlotStart(Long doctorId, LocalDateTime slotStart);
 
-    List<AppointmentSlot> findByDoctorIdAndSlotStartBetweenOrderBySlotStartAsc(
-            Long doctorId, LocalDateTime startInclusive, LocalDateTime endExclusive);
+    @Query("SELECT s FROM AppointmentSlot s WHERE s.doctorId = :doctorId "
+            + "AND s.slotStart < :end AND s.slotEnd > :start "
+            + "AND s.status <> com.mediway.backend.scheduling.AppointmentSlot.Status.AVAILABLE")
+    List<AppointmentSlot> occupiedDuring(@Param("doctorId") Long doctorId,
+            @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE AppointmentSlot s SET s.status = com.mediway.backend.scheduling.AppointmentSlot.Status.RESERVED, "

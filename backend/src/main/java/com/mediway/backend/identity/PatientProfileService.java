@@ -9,6 +9,9 @@ import com.mediway.backend.identity.IdentityDtos.QrCodeResponse;
 import com.mediway.backend.identity.IdentityDtos.UpdateProfileRequest;
 import com.mediway.backend.repository.UserRepository;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import javax.imageio.ImageIO;
+import org.springframework.web.multipart.MultipartFile;
 import java.time.LocalDate;
 import java.util.Base64;
 import org.springframework.http.HttpStatus;
@@ -57,6 +60,42 @@ public class PatientProfileService {
             user.setDateOfBirth(LocalDate.parse(input.dateOfBirth()));
         }
         return PatientProfileResponse.from(patients.save(user));
+    }
+
+    @Transactional
+    public PatientProfileResponse updatePicture(AccountPrincipal principal, MultipartFile picture) {
+        if (picture.isEmpty() || picture.getSize() > 512 * 1024) {
+            throw new IllegalArgumentException("Upload a JPEG or PNG up to 512 KiB");
+        }
+        try (var input = ImageIO.createImageInputStream(picture.getInputStream())) {
+            var readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) {
+                throw new IllegalArgumentException("Invalid profile image");
+            }
+            var reader = readers.next();
+            try {
+                reader.setInput(input);
+                String format = reader.getFormatName().toLowerCase(java.util.Locale.ROOT);
+                if (!("png".equals(format) || "jpeg".equals(format))
+                        || reader.getWidth(0) > 2048 || reader.getHeight(0) > 2048) {
+                    throw new IllegalArgumentException("Use a JPEG or PNG up to 2048 × 2048 pixels");
+                }
+                var image = reader.read(0);
+                var output = new ByteArrayOutputStream();
+                ImageIO.write(image, format, output);
+                if (output.size() > 512 * 1024) {
+                    throw new IllegalArgumentException("Choose a smaller image");
+                }
+                User user = loadPatient(principal);
+                user.setProfilePicture("data:image/" + format + ";base64,"
+                        + Base64.getEncoder().encodeToString(output.toByteArray()));
+                return PatientProfileResponse.from(patients.save(user));
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException ex) {
+            throw new IllegalArgumentException("Invalid profile image");
+        }
     }
 
     @Transactional(readOnly = true)

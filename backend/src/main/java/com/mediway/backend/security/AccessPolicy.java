@@ -47,9 +47,20 @@ public class AccessPolicy {
     public Appointment appointment(AccountPrincipal principal, Long id) {
         Appointment appointment = appointments.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        requireAppointment(principal, appointment);
+        return appointment;
+    }
+
+    public void requireAppointment(AccountPrincipal principal, Appointment appointment) {
         require(admin(principal)
                 || (principal.role() == Account.Role.PATIENT && appointment.getPatientId().equals(principal.profileId()))
                 || (principal.role() == Account.Role.DOCTOR && appointment.getDoctorId().equals(principal.profileId())));
+    }
+
+    public Appointment appointmentForUpdate(AccountPrincipal principal, Long id) {
+        Appointment appointment = appointments.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        requireAppointment(principal, appointment);
         return appointment;
     }
 }
